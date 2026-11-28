@@ -1,242 +1,753 @@
-function buildChartHtml(item) {
-  const { pts, spanDays } = getVisibleHistory(item);
-  const refLbl = esc(item.ref_label || 'P10/P25');
-  if (pts.length < 2) {
-    return '<div class="sub" style="padding:28px;text-align:center">Preisverlauf erscheint ab 2 unterschiedlichen Snapshots.</div>';
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Auktionshaus-Berater | WoW: Forever (EU · Allianz)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #080a0f; --panel: #111520; --panel-2: #171d2c; --inset: #0b0e16;
+    --border: #3a3122; --b-gold: #8c6d38; --b-bright: #c89b3c;
+    --text: #ece6d9; --muted: #989386; --gold: #ffd100; --gold-soft: #e2b857;
+    --green: #34d369; --amber: #f5a623; --red: #e5484d; --blue: #58b4ff;
   }
-
-  const w = 960, ht = 290, padL = 70, padR = 20, padT = 18, padB = 30;
-  const minTs = pts[0].ts, maxTs = pts[pts.length - 1].ts, tsSpan = Math.max(1, maxTs - minTs);
-  const vals = pts.flatMap(p => [p.min, p.ref]).concat([item.buy_now, item.target_sell].filter(v => v > 0));
-  const minV = Math.max(0, Math.min(...vals) * 0.93), maxV = Math.max(...vals) * 1.07 || 1;
-  const sx = ts => padL + ((ts - minTs) / tsSpan) * (w - padL - padR);
-  const sy = v => ht - padB - ((v - minV) / (maxV - minV)) * (ht - padT - padB);
-
-  const refPath = pts.map(p => `${sx(p.ts).toFixed(1)},${sy(p.ref).toFixed(1)}`).join(' ');
-  const minPath = pts.map(p => `${sx(p.ts).toFixed(1)},${sy(p.min).toFixed(1)}`).join(' ');
-  const areaPath = `${sx(pts[0].ts).toFixed(1)},${ht - padB} ${refPath} ${sx(pts[pts.length - 1].ts).toFixed(1)},${ht - padB}`;
-
-  let yGrid = '';
-  for (let i = 0; i <= 4; i++) {
-    const r = i / 4, val = minV + (maxV - minV) * (1 - r), y = padT + r * (ht - padT - padB);
-    yGrid += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="#3a3122" stroke-width="1" opacity="0.55"/>
-      <text x="${padL - 8}" y="${(y + 4).toFixed(1)}" fill="#989386" font-size="11" text-anchor="end">${fmtGoldAxis(val)}</text>`;
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background:
+      radial-gradient(ellipse 90% 420px at 50% -80px, rgba(168,124,46,0.16), transparent 72%),
+      radial-gradient(ellipse 70% 380px at 50% 105%, rgba(35,71,133,0.18), transparent 72%),
+      var(--bg);
+    color: var(--text); line-height: 1.45; min-height: 100vh;
   }
-
-  let xGrid = '';
-  for (let i = 0; i <= 5; i++) {
-    const r = i / 5, ts = minTs + tsSpan * r, x = padL + r * (w - padL - padR);
-    const anc = i === 0 ? 'start' : i === 5 ? 'end' : 'middle';
-    xGrid += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${ht - padB}" stroke="#3a3122" stroke-width="1" opacity="0.3"/>
-      <text x="${x.toFixed(1)}" y="${ht - 8}" fill="#989386" font-size="11" text-anchor="${anc}">${fmtAxisDate(ts, CONFIG.chartDays)}</text>`;
+  .font-wow { font-family: 'Cinzel', 'Palatino Linotype', Georgia, serif; letter-spacing: 0.45px; }
+  .wrap { max-width: 1520px; margin: 0 auto; padding: 18px 20px 42px; }
+  header {
+    display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center;
+    padding: 15px 20px; margin-bottom: 16px; border-radius: 10px;
+    background: linear-gradient(180deg, #1b2234, #10141f);
+    border: 1px solid var(--b-gold);
+    box-shadow: inset 0 1px 0 rgba(255,224,130,0.18), 0 10px 28px rgba(0,0,0,0.55);
   }
-
-  const sellLine = item.target_sell > 0
-    ? `<line x1="${padL}" y1="${sy(item.target_sell).toFixed(1)}" x2="${w - padR}" y2="${sy(item.target_sell).toFixed(1)}" stroke="#ffd100" stroke-dasharray="5 5" stroke-width="1.4"/>`
-    : '';
-  const buyLine = item.buy_now > 0
-    ? `<line x1="${padL}" y1="${sy(item.buy_now).toFixed(1)}" x2="${w - padR}" y2="${sy(item.buy_now).toFixed(1)}" stroke="#34d369" stroke-dasharray="5 5" stroke-width="1.4"/>`
-    : '';
-
-  return `
-    <div class="chart-legend">
-      <div class="chart-legend-items">
-        <span><i class="leg-dot" style="background:#58b4ff"></i>Marktpreis (${refLbl})</span>
-        <span><i class="leg-dot" style="background:#989386"></i>Min-Preis</span>
-        ${item.target_sell > 0 ? `<span><i class="leg-dot" style="background:#ffd100"></i>Ziel-VK (${fmtGoldPlain(item.target_sell)})</span>` : ''}
-        ${item.buy_now > 0 ? `<span><i class="leg-dot" style="background:#34d369"></i>Kauf (${fmtGoldPlain(item.buy_now)})</span>` : ''}
+  .brand { display: flex; align-items: center; gap: 13px; }
+  .crest {
+    width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 35% 30%, #2d5aa8, #122449 75%);
+    border: 2px solid var(--b-bright); color: var(--gold); font-size: 1.35rem;
+    box-shadow: inset 0 0 10px rgba(0,0,0,0.6), 0 0 14px rgba(200,155,60,0.25);
+  }
+  h1 { margin: 0; font-size: 1.4rem; color: var(--gold); text-shadow: 0 2px 6px rgba(0,0,0,0.85); }
+  .sub { font-size: 0.83rem; color: var(--muted); margin-top: 2px; }
+  .header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn {
+    background: linear-gradient(180deg, #212a3f, #131926); color: var(--text);
+    border: 1px solid var(--b-gold); padding: 8px 14px; border-radius: 6px;
+    cursor: pointer; font-size: 0.83rem; font-weight: 600;
+    box-shadow: inset 0 1px 0 rgba(255,224,130,0.14), 0 2px 6px rgba(0,0,0,0.45);
+  }
+  .btn:hover { border-color: var(--gold); color: var(--gold); filter: brightness(1.1); }
+  .btn-wow {
+    background: linear-gradient(180deg, #8b1e1e, #4f0e0e);
+    border-color: var(--b-bright); color: #ffe7a3; text-shadow: 0 1px 2px rgba(0,0,0,0.85);
+  }
+  .btn-wow:hover { color: #fff4cc; border-color: var(--gold); filter: brightness(1.14); }
+  .btn-sm { padding: 6px 11px; font-size: 0.78rem; }
+  .banner {
+    margin-bottom: 14px; padding: 11px 16px; border-radius: 8px;
+    background: rgba(200,155,60,0.12); border: 1px solid rgba(200,155,60,0.5);
+    color: #f7dfa0; font-size: 0.85rem; display: none;
+  }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; margin-bottom: 15px; }
+  .kpi {
+    background: linear-gradient(180deg, #161c2b, #0f131e);
+    border: 1px solid var(--border); border-radius: 8px; padding: 11px 15px;
+    box-shadow: inset 0 1px 0 rgba(255,215,110,0.08);
+  }
+  .kpi .lbl { font-size: 0.71rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi .val { font-size: 1.2rem; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .nav-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; border-bottom: 2px solid var(--b-gold); }
+  .nav-tab {
+    background: linear-gradient(180deg, #151a28, #0e121b); color: var(--muted);
+    border: 1px solid var(--border); border-bottom: none; padding: 10px 18px;
+    border-radius: 8px 8px 0 0; cursor: pointer; font-size: 0.87rem; font-weight: 700;
+    position: relative; top: 2px;
+  }
+  .nav-tab:hover { color: var(--gold-soft); border-color: var(--b-gold); }
+  .nav-tab.active {
+    background: linear-gradient(180deg, #242e47, #151b2a); color: var(--gold);
+    border-color: var(--b-bright); border-bottom: 2px solid #151b2a;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+  }
+  .tab-count {
+    display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+    font-size: 0.72rem; background: rgba(0,0,0,0.4); color: var(--gold-soft);
+    border: 1px solid rgba(200,155,60,0.35);
+  }
+  .panel-frame {
+    background: linear-gradient(180deg, #151a28, #10141f);
+    border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: inset 0 1px 0 rgba(255,215,110,0.08), 0 8px 24px rgba(0,0,0,0.4);
+  }
+  .strategy-card { padding: 14px 16px; margin-bottom: 12px; }
+  .strategy-top { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+  .preset-group { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .preset-label { font-size: 0.72rem; color: var(--gold-soft); text-transform: uppercase; font-weight: 700; margin-right: 4px; }
+  .preset-pill {
+    background: var(--inset); color: var(--muted); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+  }
+  .preset-pill:hover { color: var(--text); border-color: var(--b-gold); }
+  .preset-pill.active {
+    background: linear-gradient(180deg, rgba(200,155,60,0.25), rgba(140,109,56,0.16));
+    color: var(--gold); border-color: var(--b-bright); box-shadow: 0 0 10px rgba(200,155,60,0.18);
+  }
+  .preset-pill.custom-tag { border-style: dashed; color: var(--blue); border-color: rgba(88,180,255,0.55); background: rgba(88,180,255,0.1); cursor: default; }
+  .strategy-desc { margin-top: 9px; font-size: 0.8rem; color: var(--muted); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  .tuning-drawer { display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .tuning-drawer.open { display: block; }
+  .tuning-title {
+    font-size: 0.72rem; color: var(--gold-soft); text-transform: uppercase;
+    margin: 0 0 10px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+  }
+  .slider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 11px; margin-bottom: 14px; }
+  .slider-item { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .slider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.8rem; font-weight: 600; margin-bottom: 7px; }
+  .slider-val {
+    font-size: 0.75rem; color: var(--gold); font-variant-numeric: tabular-nums;
+    background: rgba(200,155,60,0.15); border: 1px solid rgba(200,155,60,0.3);
+    padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+  }
+  .slider-sub { font-size: 0.71rem; color: var(--muted); margin-top: 5px; }
+  input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; background: var(--inset); border-radius: 999px; border: 1px solid var(--border); cursor: pointer; }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ffe680, #b88424); border: 2px solid #0b0e16;
+    box-shadow: 0 0 6px rgba(255,209,0,0.45); cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--gold); border: 2px solid #0b0e16; cursor: pointer; }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 12px 15px; margin-bottom: 14px; }
+  .fgroup { display: flex; flex-direction: column; gap: 4px; }
+  .fgroup label { font-size: 0.71rem; color: var(--gold-soft); text-transform: uppercase; letter-spacing: 0.3px; }
+  .fgroup input, .fgroup select { background: var(--inset); color: var(--text); border: 1px solid var(--border); padding: 7px 10px; border-radius: 6px; font-size: 0.84rem; }
+  .fgroup input:focus, .fgroup select:focus { outline: none; border-color: var(--b-bright); }
+  .fcheck { display: flex; align-items: center; gap: 6px; padding: 7px 4px; font-size: 0.83rem; cursor: pointer; }
+  .card { background: var(--panel); border: 1px solid var(--b-gold); border-radius: 10px; overflow: hidden; box-shadow: 0 10px 28px rgba(0,0,0,0.45); }
+  .list-card { margin-bottom: 18px; }
+  .list-bar {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 9px 15px; background: linear-gradient(180deg, #1b2234, #131826);
+    border-bottom: 1px solid var(--border); font-size: 0.79rem; color: var(--muted); flex-wrap: wrap;
+  }
+  .table-wrap { max-height: 46vh; min-height: 220px; overflow-y: auto; overflow-x: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid rgba(58,49,34,0.55); vertical-align: middle; }
+  th {
+    position: sticky; top: 0; background: #161c2b; color: var(--gold-soft);
+    font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.4px;
+    z-index: 2; white-space: nowrap; border-bottom: 1px solid var(--b-gold);
+  }
+  tbody tr { cursor: pointer; transition: background 0.12s; }
+  tbody tr:hover { background: rgba(200,155,60,0.08); }
+  tbody tr.active { background: linear-gradient(90deg, rgba(200,155,60,0.18), rgba(35,71,133,0.14)); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .subval { display: block; font-size: 0.72rem; color: var(--muted); margin-top: 1px; }
+  .win-cell { font-size: 0.78rem; white-space: nowrap; line-height: 1.35; }
+  .win-k { color: var(--green); } .win-v { color: var(--gold); }
+  .coin { display: inline-flex; align-items: center; gap: 2px; margin-left: 3px; }
+  .coin:first-child { margin-left: 0; }
+  .coin-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; box-shadow: inset -1px -1px 2px rgba(0,0,0,0.45); }
+  .coin-g { background: radial-gradient(circle at 35% 30%, #fff3a1, #e5b100 65%, #8f6800); }
+  .coin-s { background: radial-gradient(circle at 35% 30%, #fff, #c0c6d1 65%, #737b87); }
+  .coin-c { background: radial-gradient(circle at 35% 30%, #ffcaa0, #d47b3a 65%, #7d3e14); }
+  .g { color: #ffd700; } .s { color: #d1d5db; } .c { color: #e59866; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px;
+    border-radius: 6px; font-weight: 700; font-size: 0.78rem; border: 1px solid transparent; cursor: pointer;
+  }
+  .badge:hover { transform: scale(1.05); filter: brightness(1.15); border-color: currentColor; }
+  .badge-info { font-size: 0.68rem; opacity: 0.78; font-weight: 600; }
+  .b-high { background: rgba(52,211,105,0.15); color: var(--green); border-color: rgba(52,211,105,0.35); }
+  .b-mid { background: rgba(245,166,35,0.15); color: var(--amber); border-color: rgba(245,166,35,0.35); }
+  .b-low { background: rgba(229,72,77,0.15); color: var(--red); border-color: rgba(229,72,77,0.35); }
+  .b-neutral { background: rgba(152,147,134,0.14); color: var(--muted); border-color: rgba(152,147,134,0.3); }
+  .flag {
+    display: inline-block; font-size: 0.65rem; padding: 1px 5px; border-radius: 4px;
+    background: rgba(229,72,77,0.2); border: 1px solid rgba(229,72,77,0.35);
+    color: #fca5a5; margin-left: 5px; vertical-align: middle; font-weight: 600;
+  }
+  .flag-tip { background: rgba(52,211,105,0.14); border-color: rgba(52,211,105,0.35); color: #86efac; }
+  .item-cell { display: flex; align-items: center; gap: 10px; min-width: 185px; }
+  .item-name-wrap { display: flex; flex-direction: column; min-width: 0; }
+  .item-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-weight: 600; }
+  .item-cat { font-size: 0.72rem; color: var(--muted); }
+  .item-icon {
+    width: 30px; height: 30px; border-radius: 5px; object-fit: cover;
+    background: #07090e; flex-shrink: 0; border: 2px solid #5c5c5c;
+    box-shadow: inset 0 0 6px rgba(0,0,0,0.85), 0 1px 4px rgba(0,0,0,0.7);
+  }
+  .item-icon-lg { width: 46px; height: 46px; border-radius: 7px; }
+  .item-icon-fallback {
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 0.78rem; font-weight: 700; color: var(--gold-soft);
+    background: radial-gradient(circle, #1e273d, #0a0d15);
+  }
+  .qb-POOR { border-color: #9d9d9d; } .qb-COMMON { border-color: #d6d3cb; }
+  .qb-UNCOMMON { border-color: #1eff00; box-shadow: 0 0 8px rgba(30,255,0,0.22); }
+  .qb-RARE { border-color: #0070dd; box-shadow: 0 0 8px rgba(0,112,221,0.3); }
+  .qb-EPIC { border-color: #a335ee; box-shadow: 0 0 9px rgba(163,53,238,0.35); }
+  .qb-LEGENDARY { border-color: #ff8000; box-shadow: 0 0 10px rgba(255,128,0,0.4); }
+  .market-loader { padding: 34px 20px; text-align: center; background: radial-gradient(circle at 50% 0%, rgba(35,71,133,0.16), transparent 70%); }
+  .market-loader h3 { margin: 0 0 8px; color: var(--gold); font-size: 1.15rem; }
+  .market-loader p { margin: 0 auto 16px; max-width: 580px; font-size: 0.86rem; color: var(--muted); }
+  .market-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+    background: rgba(52,211,105,0.12); border: 1px solid rgba(52,211,105,0.35);
+    color: #86efac; font-size: 0.75rem; font-weight: 600;
+  }
+  .detail-wrap { padding: 18px 20px; }
+  .detail-top {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+  }
+  .detail-head { display: flex; align-items: center; gap: 13px; }
+  .detail-head h2 { margin: 0; font-size: 1.24rem; }
+  .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .reject-box {
+    margin-bottom: 14px; padding: 10px 14px; border-radius: 8px;
+    background: rgba(245,166,35,0.1); border: 1px solid rgba(245,166,35,0.4);
+    color: #f9d98b; font-size: 0.83rem;
+  }
+  .detail-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 15px; }
+  .box-chart-wide { margin-bottom: 16px; }
+  .chart-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .range-group { display: inline-flex; background: var(--inset); border: 1px solid var(--border); border-radius: 7px; padding: 2px; gap: 2px; }
+  .range-btn { background: transparent; color: var(--muted); border: none; padding: 5px 12px; border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+  .range-btn:hover { color: var(--text); }
+  .range-btn.active { background: rgba(200,155,60,0.22); color: var(--gold); }
+  .detail-bottom-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px; align-items: start; }
+  .sec-title { font-size: 0.74rem; color: var(--gold-soft); text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 10px; font-weight: 700; }
+  .action-row { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0; font-size: 0.87rem; }
+  .action-row.sep { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
+  .chart-box { position: relative; background: var(--inset); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; user-select: none; }
+  .chart-legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 0.76rem; color: var(--muted); margin-bottom: 8px; }
+  .chart-legend-items { display: flex; flex-wrap: wrap; gap: 14px; }
+  .leg-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  .chart-tooltip {
+    position: absolute; top: 42px; pointer-events: none; display: none;
+    background: rgba(11,14,22,0.97); border: 1px solid var(--b-bright); border-radius: 8px;
+    padding: 9px 12px; font-size: 0.78rem; min-width: 195px; box-shadow: 0 10px 26px rgba(0,0,0,0.7); z-index: 10;
+  }
+  .ct-time { font-weight: 700; color: var(--gold); margin-bottom: 5px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  .ct-row { display: flex; justify-content: space-between; gap: 14px; margin: 3px 0; }
+  .hm { display: grid; grid-template-columns: 34px repeat(6, 1fr); gap: 4px; font-size: 0.74rem; }
+  .hm-cell { padding: 7px 3px; text-align: center; border-radius: 4px; background: var(--inset); color: var(--text); border: 1px solid rgba(255,255,255,0.04); font-variant-numeric: tabular-nums; }
+  .hm-head { color: var(--muted); text-align: center; padding: 3px 1px; font-size: 0.7rem; }
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(4,6,10,0.82); backdrop-filter: blur(3px); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100; }
+  .modal-backdrop.open { display: flex; }
+  .modal { background: var(--panel); border: 1px solid var(--b-bright); border-radius: 12px; width: 100%; max-width: 690px; max-height: 90vh; overflow-y: auto; box-shadow: 0 22px 60px rgba(0,0,0,0.8); }
+  .modal-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 15px 18px; border-bottom: 1px solid var(--b-gold);
+    background: linear-gradient(180deg, #1d2539, #131826); position: sticky; top: 0; z-index: 2;
+  }
+  .modal-head h3 { margin: 0; font-size: 1.05rem; }
+  .modal-close { background: var(--inset); color: var(--gold-soft); border: 1px solid var(--b-gold); width: 32px; height: 32px; border-radius: 6px; cursor: pointer; font-size: 1.1rem; }
+  .modal-close:hover { color: var(--gold); border-color: var(--gold); }
+  .modal-body { padding: 16px 18px 20px; font-size: 0.86rem; }
+  .m-note { background: rgba(88,180,255,0.09); border: 1px solid rgba(88,180,255,0.3); color: #bae6fd; padding: 9px 12px; border-radius: 8px; font-size: 0.8rem; margin-bottom: 14px; }
+  .m-strat-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 0.8rem; }
+  .factor-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+  .factor { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .factor-top { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
+  .factor-pts { color: var(--green); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .factor-bar { height: 6px; background: var(--inset); border-radius: 999px; overflow: hidden; margin: 6px 0; }
+  .factor-fill { height: 100%; background: linear-gradient(90deg, #c89b3c, #34d369); border-radius: 999px; }
+  .factor-math { font-size: 0.77rem; color: var(--muted); }
+  .pen-row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 8px 10px; background: rgba(229,72,77,0.11); border: 1px solid rgba(229,72,77,0.3); border-radius: 8px; margin-bottom: 7px; font-size: 0.82rem; }
+  .m-summary { background: var(--inset); border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px; margin-top: 14px; }
+  .m-sum-row { display: flex; justify-content: space-between; margin: 4px 0; }
+  .m-sum-total { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; font-size: 1rem; font-weight: 700; }
+  .q-POOR { color: #9d9d9d; } .q-COMMON { color: #fff; } .q-UNCOMMON { color: #1eff00; }
+  .q-RARE { color: #3b9eff; } .q-EPIC { color: #c06eff; } .q-LEGENDARY { color: #ff8000; }
+  .hidden { display: none !important; }
+  @media (max-width: 960px) { .detail-bottom-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) {
+    .wrap { padding: 12px 12px 28px; }
+    .table-wrap { max-height: 55vh; }
+    thead { display: none; }
+    table, tbody { display: block; width: 100%; }
+    tbody tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 10px; padding: 12px; border-bottom: 1px solid var(--border); }
+    tbody td { display: block; padding: 0; border: none; text-align: left !important; white-space: normal; }
+    td.col-score { grid-column: span 1; align-self: center; }
+    td.col-item { grid-column: span 5; align-self: center; }
+    .item-cell { min-width: 0; }
+    td.col-metric { grid-column: span 2; }
+    td.col-metric::before { content: attr(data-label); display: block; font-size: 0.65rem; color: var(--gold-soft); text-transform: uppercase; margin-bottom: 2px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="crest font-wow" aria-hidden="true">⚜</div>
+      <div>
+        <h1 class="font-wow">Auktionshaus-Berater</h1>
+        <div class="sub" id="metaLine">Verbinde mit Handelsregister...</div>
       </div>
-      <span style="font-variant-numeric:tabular-nums">Angezeigt: ${pts.length} Scans (${fmtNum(spanDays, 1)} Tage)</span>
     </div>
-    <svg id="priceChartSvg" viewBox="0 0 ${w} ${ht}" style="width:100%;height:auto;display:block;touch-action:none">
-      <defs>
-        <linearGradient id="refGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#58b4ff" stop-opacity="0.24"/>
-          <stop offset="100%" stop-color="#58b4ff" stop-opacity="0.01"/>
-        </linearGradient>
-      </defs>
-      ${yGrid}${xGrid}
-      <polygon fill="url(#refGrad)" points="${areaPath}"/>
-      ${sellLine}${buyLine}
-      <polyline fill="none" stroke="#58b4ff" stroke-width="2.2" points="${refPath}"/>
-      <polyline fill="none" stroke="#989386" stroke-width="1.4" opacity="0.78" points="${minPath}"/>
-      <line id="chLine" x1="0" y1="${padT}" x2="0" y2="${ht - padB}" stroke="#ece6d9" stroke-dasharray="3 3" stroke-width="1.2" opacity="0"/>
-      <circle id="chDotRef" cx="0" cy="0" r="5" fill="#58b4ff" stroke="#080a0f" stroke-width="2" opacity="0"/>
-      <circle id="chDotMin" cx="0" cy="0" r="4" fill="#989386" stroke="#080a0f" stroke-width="1.8" opacity="0"/>
-      <rect id="chOverlay" x="${padL}" y="${padT}" width="${w - padL - padR}" height="${ht - padT - padB}" fill="transparent" style="cursor:crosshair"/>
-    </svg>
-    <div class="chart-tooltip" id="chartTooltip"></div>`;
-}
+    <div class="header-actions">
+      <button class="btn" onclick="switchTab('market')">Alle AH-Items durchsuchen</button>
+      <button class="btn btn-wow" onclick="loadData()">Daten aktualisieren</button>
+    </div>
+  </header>
 
-function attachChartHover(item) {
-  const svg = document.getElementById('priceChartSvg');
-  const overlay = document.getElementById('chOverlay');
-  const tooltip = document.getElementById('chartTooltip');
-  if (!svg || !overlay || !tooltip) return;
+  <div class="banner" id="statusBanner"></div>
 
-  const { pts } = getVisibleHistory(item);
-  if (pts.length < 2) return;
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Aktive Flip-Treffer</div><div class="val" id="kCount">-</div></div>
+    <div class="kpi"><div class="lbl">Bester Score (aktiv)</div><div class="val" id="kTopScore" style="color:var(--green)">-</div></div>
+    <div class="kpi"><div class="lbl">Ø Netto-ROI (gefiltert)</div><div class="val" id="kAvgRoi" style="color:var(--gold)">-</div></div>
+    <div class="kpi"><div class="lbl">Historie & Marktabdeckung</div><div class="val" id="kHistory">-</div></div>
+  </div>
 
-  const w = 960, ht = 290, padL = 70, padR = 20, padT = 18, padB = 30;
-  const minTs = pts[0].ts, tsSpan = Math.max(1, pts[pts.length - 1].ts - minTs);
-  const vals = pts.flatMap(p => [p.min, p.ref]).concat([item.buy_now, item.target_sell].filter(v => v > 0));
-  const minV = Math.max(0, Math.min(...vals) * 0.93), maxV = Math.max(...vals) * 1.07 || 1;
-  const sx = ts => padL + ((ts - minTs) / tsSpan) * (w - padL - padR);
-  const sy = v => ht - padB - ((v - minV) / (maxV - minV)) * (ht - padT - padB);
+  <div class="nav-tabs" role="tablist">
+    <button type="button" class="nav-tab font-wow active" id="tabBtnFlips" onclick="switchTab('flips')">
+      Flip-Empfehlungen <span class="tab-count" id="tabCountFlips">-</span>
+    </button>
+    <button type="button" class="nav-tab font-wow" id="tabBtnMarket" onclick="switchTab('market')">
+      Kompletter Markt (Alle Items) <span class="tab-count" id="tabCountMarket">Live-DB</span>
+    </button>
+  </div>
 
-  const line = document.getElementById('chLine');
-  const dotRef = document.getElementById('chDotRef');
-  const dotMin = document.getElementById('chDotMin');
-  const refLbl = esc(item.ref_label || 'P10/P25');
+  <div id="viewFlips">
+    <div class="panel-frame strategy-card">
+      <div class="strategy-top">
+        <div class="preset-group" id="presetBar"><span class="preset-label">Strategie</span></div>
+        <button type="button" class="btn btn-sm" id="toggleTuningBtn" onclick="toggleTuningDrawer()">Score-Logik anpassen ▾</button>
+      </div>
+      <div class="strategy-desc">
+        <span id="presetDesc"></span>
+        <span id="weightSummary" style="color:#d6d0c4;font-variant-numeric:tabular-nums"></span>
+      </div>
+      <div class="tuning-drawer" id="tuningDrawer">
+        <div class="tuning-title">
+          <span>Gewichtung der 5 Score-Faktoren (automatisch auf 100 Punkte normiert)</span>
+          <button type="button" class="btn btn-sm" onclick="applyPreset('balanced')">Auf Standard zurücksetzen</button>
+        </div>
+        <div class="slider-grid">
+          <div class="slider-item">
+            <div class="slider-head"><span>Netto-ROI (%)</span><span class="slider-val" id="lblWRoi">25 Pkt</span></div>
+            <input type="range" id="slWRoi" min="0" max="50" step="1" oninput="onSliderChange()" />
+            <div class="slider-sub">Rendite nach AH-Gebühr und Relist-Deposit</div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Tägliche Flip-Rate</span><span class="slider-val" id="lblWFlip">25 Pkt</span></div>
+            <input type="range" id="slWFlip" min="0" max="50" step="1" oninput="onSliderChange()" />
+            <div class="slider-sub">Täglicher Umschlag im Verhältnis zum Bestand</div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Fair-Value-Rabatt (%)</span><span class="slider-val" id="lblWDiscount">20 Pkt</span></div>
+            <input type="range" id="slWDiscount" min="0" max="50" step="1" oninput="onSliderChange()" />
+            <div class="slider-sub">Abstand des Einstiegs zum historischen Niveau</div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Tagesvolumen</span><span class="slider-val" id="lblWVolume">15 Pkt</span></div>
+            <input type="range" id="slWVolume" min="0" max="50" step="1" oninput="onSliderChange()" />
+            <div class="slider-sub">Geschätzte verkaufte Stückzahl pro Tag</div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Gesamtgewinn (Gold)</span><span class="slider-val" id="lblWProfit">15 Pkt</span></div>
+            <input type="range" id="slWProfit" min="0" max="50" step="1" oninput="onSliderChange()" />
+            <div class="slider-sub">Netto-Gewinn pro empfohlenem Einkaufspaket</div>
+          </div>
+        </div>
+        <div class="tuning-title"><span>Kapital-Limit, Skalierung & Risikofilter</span></div>
+        <div class="slider-grid" style="margin-bottom:0">
+          <div class="slider-item">
+            <div class="slider-head"><span>Max. Einsatz pro Position</span><span class="slider-val" id="lblMaxInvest">150g</span></div>
+            <input type="range" id="slMaxInvest" min="25" max="525" step="25" oninput="onSliderChange()" />
+            <div class="slider-sub">Begrenzt Menge & Einzelpreis (525 = Unbegrenzt)</div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Gold-Skala (Halbwert)</span><span class="slider-val" id="lblHalfGold">3,0g</span></div>
+            <input type="range" id="slHalfGold" min="0.5" max="25" step="0.5" oninput="onSliderChange()" />
+            <div class="slider-sub">Gesamtgewinn für 50 % der Gewinn-Punkte</div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Risiko-Strenge (Warn-Flags)</span><span class="slider-val" id="lblPenaltyMult">100 %</span></div>
+            <input type="range" id="slPenaltyMult" min="50" max="150" step="10" oninput="onSliderChange()" />
+            <div class="slider-sub">Stärke der Punktabzüge bei Warn-Flags</div>
+          </div>
+        </div>
+      </div>
+    </div>
 
-  const updateAt = clientX => {
-    const rect = svg.getBoundingClientRect();
-    const relX = ((clientX - rect.left) / rect.width) * w;
-    let best = pts[0], bestDist = Infinity;
-    for (const p of pts) {
-      const d = Math.abs(sx(p.ts) - relX);
-      if (d < bestDist) { bestDist = d; best = p; }
-    }
-    const cx = sx(best.ts);
-    line.setAttribute('x1', cx); line.setAttribute('x2', cx); line.setAttribute('opacity', '0.7');
-    dotRef.setAttribute('cx', cx); dotRef.setAttribute('cy', sy(best.ref)); dotRef.setAttribute('opacity', '1');
-    dotMin.setAttribute('cx', cx); dotMin.setAttribute('cy', sy(best.min)); dotMin.setAttribute('opacity', '1');
-    tooltip.innerHTML = `
-      <div class="ct-time">${fmtShortDate(best.ts)} Uhr</div>
-      <div class="ct-row"><span>Marktpreis (${refLbl}):</span><span>${fmtGoldHtml(best.ref)}</span></div>
-      <div class="ct-row"><span>Min-Preis:</span><span>${fmtGoldHtml(best.min)}</span></div>
-      <div class="ct-row"><span>Median (Info):</span><span>${fmtGoldHtml(best.med)}</span></div>
-      ${best.qty !== null ? `<div class="ct-row"><span>AH-Bestand:</span><span>${best.qty} Stk</span></div>` : ''}`;
-    tooltip.style.display = 'block';
-    if (cx / w > 0.55) { tooltip.style.left = '80px'; tooltip.style.right = 'auto'; }
-    else { tooltip.style.right = '22px'; tooltip.style.left = 'auto'; }
-  };
+    <div class="panel-frame filters">
+      <div class="fgroup"><label>Item suchen</label><input type="text" id="fSearch" placeholder="z.B. Lotus, Erz, ID..." oninput="render()" /></div>
+      <div class="fgroup"><label>Kategorie</label><select id="fClass" onchange="render()"><option value="">Alle Kategorien</option><option value="__CONSUMABLES_CRAFT__">Verbrauchsgüter & Handwerk</option></select></div>
+      <div class="fgroup"><label>Min. Score</label><input type="number" id="fScore" value="25" min="0" max="100" style="width:78px" oninput="render()" /></div>
+      <div class="fgroup"><label>Min. Gewinn (g)</label><input type="number" id="fMinProfit" placeholder="0" min="0" step="0.5" style="width:94px" oninput="render()" /></div>
+      <div class="fgroup"><label>Min. Flip %/Tag</label><input type="number" id="fFlip" value="0" min="0" max="100" style="width:94px" oninput="render()" /></div>
+      <div class="fgroup"><label>Max. Einkauf/Stk</label><input type="number" id="fMaxGold" placeholder="alle" min="0" step="0.5" style="width:96px" oninput="render()" /></div>
+      <div class="fgroup">
+        <label>Sortierung</label>
+        <select id="fSort" onchange="render()">
+          <option value="score">Flip-Score (hoch → niedrig)</option>
+          <option value="total_profit">Gesamtgewinn pro Flip</option>
+          <option value="net_profit">Netto-Gewinn / Stk</option>
+          <option value="net_roi_pct">Netto-ROI %</option>
+          <option value="flip_rate_pct">Flip-Rate %/Tag</option>
+          <option value="daily_sold_est">Verkäufe / Tag</option>
+        </select>
+      </div>
+      <label class="fcheck"><input type="checkbox" id="fHideBait" checked onchange="render()" />BAIT ausblenden</label>
+      <label class="fcheck"><input type="checkbox" id="fSafeOnly" onchange="render()" />Ohne Warn-Flags</label>
+    </div>
 
-  const hide = () => {
-    line.setAttribute('opacity', '0'); dotRef.setAttribute('opacity', '0'); dotMin.setAttribute('opacity', '0');
-    tooltip.style.display = 'none';
-  };
+    <div class="card list-card">
+      <div class="list-bar">
+        <span>Zeile anklicken für 14-Tage-Verlauf & Kaufplan. Auf den <strong>Score</strong> klicken für die Formel.</span>
+        <a href="#detailSection" style="color:var(--gold);text-decoration:none;font-weight:600">Zu den Item-Details ↓</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Score</th><th>Item</th><th class="num">Kauf jetzt</th><th class="num">Ziel-VK</th>
+              <th class="num">Netto / Stk (Gesamt)</th><th class="num">ROI</th><th class="num">Flip / Tag</th><th>Kauf- / VK-Fenster</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 
-  overlay.addEventListener('mousemove', e => updateAt(e.clientX));
-  overlay.addEventListener('mouseleave', hide);
-  overlay.addEventListener('touchstart', e => { if (e.touches[0]) updateAt(e.touches[0].clientX); }, { passive: true });
-  overlay.addEventListener('touchmove', e => { if (e.touches[0]) updateAt(e.touches[0].clientX); }, { passive: true });
-}
+  <div id="viewMarket" class="hidden">
+    <div id="marketInitCard" class="card list-card market-loader">
+      <h3 class="font-wow">Gesamtes Auktionshaus durchsuchen</h3>
+      <p>
+        Lädt die komplette 14-Tage-Datenbank (<code>wow_forever.db.gz</code>) erst auf Knopfdruck direkt in deinen Browser.
+        Danach kannst du nach <strong>jedem einzelnen gelisteten Item</strong> suchen und Preisverlauf, Heatmap sowie Kaufbewertung einsehen.
+      </p>
+      <button type="button" class="btn btn-wow" id="loadMarketBtn" onclick="initFullMarketDb()">Komplette AH-Datenbank jetzt laden</button>
+      <div class="sub" id="marketLoadStatus" style="margin-top:10px"></div>
+    </div>
 
-function buildHeatmap(hm) {
-  const vals = Object.values(hm || {});
-  if (!vals.length) return '<div class="sub">Noch keine Zeitfenster-Daten vorhanden.</div>';
-  const minV = Math.min(...vals), maxV = Math.max(...vals);
-  const blocks = [0, 4, 8, 12, 16, 20];
-  let html = '<div class="hm"><div></div>' + blocks.map(b => `<div class="hm-head">${b}-${b + 4}h</div>`).join('');
-  WEEKDAYS_DE.forEach((d, wd) => {
-    html += `<div class="hm-head" style="text-align:left;padding-top:7px">${d}</div>`;
-    blocks.forEach(b => {
-      const v = hm[`${wd}_${b}`];
-      if (v === undefined) {
-        html += '<div class="hm-cell" style="color:var(--muted)">-</div>';
-      } else {
-        const ratio = maxV === minV ? 0.5 : (v - minV) / (maxV - minV);
-        const bg = ratio < 0.35
-          ? `rgba(52,211,105,${0.34 - ratio * 0.5})`
-          : ratio > 0.65
-          ? `rgba(255,209,0,${0.12 + (ratio - 0.65) * 0.85})`
-          : 'rgba(152,147,134,0.08)';
-        html += `<div class="hm-cell" style="background:${bg}" title="${d} ${b}-${b + 4}h: ${fmtGoldPlain(v)}">${fmtGoldAxis(v)}</div>`;
-      }
-    });
+    <div id="marketReadyWrap" class="hidden">
+      <div class="panel-frame filters">
+        <div class="fgroup" style="flex:1;min-width:220px">
+          <label>Beliebiges Item suchen (Name oder Item-ID)</label>
+          <input type="text" id="mSearch" placeholder="z.B. Schwarzer Lotus, Arkanitbarren, 13468..." oninput="renderMarketTable()" />
+        </div>
+        <div class="fgroup">
+          <label>Kategorie</label>
+          <select id="mClass" onchange="renderMarketTable()">
+            <option value="">Alle Kategorien</option>
+            <option value="__CONSUMABLES_CRAFT__">Verbrauchsgüter & Handwerk</option>
+          </select>
+        </div>
+        <div class="fgroup">
+          <label>Sortierung</label>
+          <select id="mSort" onchange="renderMarketTable()">
+            <option value="listing_count">Meiste Angebote</option>
+            <option value="total_qty">Höchster Bestand</option>
+            <option value="min_unit_asc">Preis (günstig → teuer)</option>
+            <option value="min_unit_desc">Preis (teuer → günstig)</option>
+            <option value="name">Name (A → Z)</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:center;padding-bottom:4px">
+          <span class="market-pill" id="marketMetaPill">Geladen</span>
+        </div>
+      </div>
+
+      <div class="card list-card">
+        <div class="list-bar">
+          <span id="marketListInfo">Item anklicken für vollständige 14-Tage-Analyse darunter.</span>
+          <a href="#detailSection" style="color:var(--gold);text-decoration:none;font-weight:600">Zur Item-Analyse ↓</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Status</th><th>Item</th><th class="num">Min-Preis</th><th class="num">P10 / Markt</th>
+                <th class="num">Median</th><th class="num">Bestand</th><th class="num">Angebote</th>
+              </tr>
+            </thead>
+            <tbody id="marketTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card detail-wrap" id="detailSection">
+    <div class="sub">Wähle oben ein Item für 14-Tage-Preisverlauf, Item-Daten und Timing-Heatmap.</div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="scoreModalBackdrop" onclick="closeScoreModal(event)">
+  <div class="modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+    <div class="modal-head">
+      <h3 class="font-wow" id="scoreModalTitle">Score-Berechnung</h3>
+      <button class="modal-close" onclick="closeScoreModal()" aria-label="Schließen">&times;</button>
+    </div>
+    <div class="modal-body" id="scoreModalBody"></div>
+  </div>
+</div>
+
+<script>
+window.addEventListener('error', function(e) {
+  var b = document.getElementById('statusBanner');
+  if (b) {
+    b.style.display = 'block';
+    b.textContent = 'Skriptfehler: ' + (e.message || 'Unbekannt') + ' (Zeile ' + (e.lineno || '?') + ')';
+  }
+});
+
+const STORAGE_KEY = 'wow_forever_flipper_cfg_v3';
+const AH_CUT = 0.05;
+const WEEKDAYS_DE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+const PRESETS = {
+  balanced: {
+    label: 'Ausgewogen (C)',
+    desc: 'Kalibrierte Strategie mit 150g Positionslimit, Preisband-Einstieg und Fokus auf Rendite sowie Umschlag.',
+    weights: { roi: 25, flip: 25, discount: 20, volume: 15, profit: 15 },
+    halfGold: 3.0, penaltyMult: 1.0, maxInvest: 150,
+    filters: { cat: '', minScore: '25', minProfit: '', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
+  },
+  low_budget: {
+    label: 'Kleines Budget',
+    desc: 'Günstige Flips bis 5g Stückpreis (max. 25g pro Position) mit starkem Fokus auf ROI und schnellen Verkauf.',
+    weights: { roi: 35, flip: 30, discount: 20, volume: 10, profit: 5 },
+    halfGold: 0.5, penaltyMult: 1.0, maxInvest: 25,
+    filters: { cat: '', minScore: '20', minProfit: '', minFlip: '10', maxGold: '5', hideBait: true, safeOnly: false }
+  },
+  fast_flip: {
+    label: 'Hoher Umschlag',
+    desc: 'Schnell drehende Items mit hoher Liquidität und täglicher Flip-Rate ab 20 %.',
+    weights: { roi: 15, flip: 40, discount: 10, volume: 25, profit: 10 },
+    halfGold: 2.0, penaltyMult: 1.1, maxInvest: 150,
+    filters: { cat: '', minScore: '20', minProfit: '', minFlip: '20', maxGold: '', hideBait: true, safeOnly: false }
+  },
+  consumables: {
+    label: 'Verbrauch & Handwerk',
+    desc: 'Tränke, Bufffood, Kräuter, Erze, Stoffe und Reagenzien mit solidem Tagesabsatz.',
+    weights: { roi: 20, flip: 30, discount: 10, volume: 20, profit: 20 },
+    halfGold: 2.5, penaltyMult: 1.0, maxInvest: 150,
+    filters: { cat: '__CONSUMABLES_CRAFT__', minScore: '15', minProfit: '', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
+  },
+  high_profit: {
+    label: 'Große Margen',
+    desc: 'Höherer Einsatz (500g) mit Fokus auf großen absoluten Goldgewinn und starken Rabatt.',
+    weights: { roi: 20, flip: 10, discount: 25, volume: 5, profit: 40 },
+    halfGold: 12.0, penaltyMult: 1.0, maxInvest: 500,
+    filters: { cat: '', minScore: '20', minProfit: '1', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
+  }
+};
+
+const FLAG_INFO = {
+  SELL_WALL: { pts: 12, desc: 'Aktueller Bestand ist mehr als doppelt so hoch wie der Durchschnitt (ab 20 Stk).' },
+  HIGH_DEPOSIT: { pts: 15, desc: 'Geschätzte Relist-Gebühren betragen mehr als 25 % des Netto-Gewinns.' },
+  LOW_LIQ: { pts: 10, desc: 'Weniger als 5 geschätzte Verkäufe pro Tag.' },
+  DOWNTREND: { pts: 18, desc: 'Der 48h-Median liegt mehr als 15 % unter dem älteren Niveau.' },
+  NO_REBOUND: { pts: 12, desc: 'Das Zielpreis-Niveau wurde in den letzten 72h zu selten erreicht.' },
+  BAIT: { pts: 20, desc: 'Einzelnes Tiefstangebot lag über 35 % unter P10 (Lockangebot-Risiko).' },
+  SUFFIX_GEAR: { pts: 25, desc: 'Ausrüstung mit Zufalls-Suffixen unter derselben Item-ID.' }
+};
+
+let DATA = null, SELECTED_ID = null, ACTIVE_TAB = 'flips';
+let MARKET_DB = null, MARKET_LOADING = false, MARKET_ITEMS = [], MARKET_CTX = null;
+let SELECTED_MARKET_ID = null, CURRENT_DETAIL_ITEM = null;
+
+let CONFIG = {
+  presetId: 'balanced',
+  weights: { ...PRESETS.balanced.weights },
+  halfGold: PRESETS.balanced.halfGold,
+  penaltyMult: PRESETS.balanced.penaltyMult,
+  maxInvest: PRESETS.balanced.maxInvest,
+  chartDays: 14
+};
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, function(m) {
+    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m];
   });
-  return html + '</div>';
+}
+function fmtNum(n, d) { return Number(n || 0).toFixed(d === undefined ? 1 : d).replace('.', ','); }
+function sat(v, k) { return v > 0 && k > 0 ? v / (v + k) : 0; }
+function calcRef(p10, p25, cnt) { return cnt >= 10 ? p10 : (p25 > 0 ? p25 : p10); }
+function scoreClass(sc) { return sc >= 70 ? 'b-high' : sc >= 45 ? 'b-mid' : 'b-low'; }
+
+function median(arr) {
+  if (!arr.length) return 0;
+  const s = arr.slice().sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+function pctSorted(s, p) {
+  if (!s.length) return 0;
+  return Math.round(s[Math.min(s.length - 1, Math.max(0, Math.floor((s.length - 1) * p)))]);
 }
 
-function copySelectedName(btn) {
-  if (!CURRENT_DETAIL_ITEM) return;
-  navigator.clipboard.writeText(CURRENT_DETAIL_ITEM.name);
-  const old = btn.textContent;
-  btn.textContent = 'Kopiert!';
-  setTimeout(() => { btn.textContent = old; }, 1200);
+function fmtGoldHtml(copper) {
+  const neg = copper < 0 ? '-' : '';
+  const abs = Math.round(Math.abs(copper || 0));
+  const g = Math.floor(abs / 10000);
+  const s = Math.floor((abs % 10000) / 100);
+  const c = abs % 100;
+  let out = neg;
+  if (g > 0) out += '<span class="coin"><span class="g">' + g + '</span><i class="coin-dot coin-g"></i></span>';
+  if (g > 0 || s > 0) out += '<span class="coin"><span class="s">' + String(s).padStart(g > 0 ? 2 : 1, '0') + '</span><i class="coin-dot coin-s"></i></span>';
+  out += '<span class="coin"><span class="c">' + String(c).padStart((g > 0 || s > 0) ? 2 : 1, '0') + '</span><i class="coin-dot coin-c"></i></span>';
+  return out;
 }
 
-function renderDetail(item) {
-  const el = document.getElementById('detailSection');
-  if (!item) return;
-  CURRENT_DETAIL_ITEM = item;
-
-  const effQty = item.eff_qty || getEffectiveQty(item);
-  const liveScore = item.live_score !== undefined ? item.live_score : computeItemScore(item).score;
-  const totalInv = item.buy_now * effQty;
-  const totalNet = item.net_profit * effQty;
-  const refLbl = esc(item.ref_label || 'P10/P25');
-  const floorInfo = item.bottom_qty !== undefined ? `${item.bottom_qty} Stk` : '-';
-  const classText = item.item_class ? ` · ${esc(item.item_class)}` : '';
-  const flagsHtml = (item.flags || []).map(f => `<span class="flag">${esc(f)}</span>`).join('');
-  const rejectHtml = item.reject_reasons && item.reject_reasons.length
-    ? `<div class="reject-box"><strong>Hinweis (aktuell kein aktiver Flip-Tipp):</strong><ul style="margin:6px 0 0 18px;padding:0">${item.reject_reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>`
-    : '';
-  const bandRow = item.entry_pct !== undefined
-    ? `<div class="action-row"><span>Einstiegsband (Historie):</span><span>Perzentil ${fmtNum(item.entry_pct, 0)} % (P30: ${fmtGoldPlain(item.hist_min_p30 || 0)})</span></div>`
-    : '';
-  const scCls = liveScore > 0 ? scoreClass(liveScore) : 'b-neutral';
-
-  el.innerHTML = `
-    <div class="detail-top">
-      <div class="detail-head">
-        ${iconHtml(item, true)}
-        <div>
-          <h2 class="q-${esc(item.quality)}">${esc(item.name)} ${flagsHtml}</h2>
-          <div class="sub">ID #${item.item_id}${classText} · Bestand: ${item.cur_qty} Stk · Verkäufe/Tag: ~${item.daily_sold_est} · Flip-Rate: ${Number(item.flip_rate_pct || 0).toFixed(1)} %</div>
-        </div>
-      </div>
-      <div class="detail-actions">
-        <button type="button" class="badge ${scCls}" style="padding:7px 12px;font-size:0.84rem" onclick="openScoreModalCurrent()">
-          Score ${liveScore.toFixed(1)} · Berechnung anzeigen
-        </button>
-        <button class="btn" onclick="copySelectedName(this)">Name kopieren</button>
-        <a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.wowhead.com/classic/de/item=${item.item_id}">Wowhead</a>
-      </div>
-    </div>
-    ${rejectHtml}
-    <div class="detail-box box-chart-wide">
-      <div class="chart-header">
-        <div class="sec-title" style="margin:0">Interaktiver Preisverlauf (Maus oder Finger drüberfahren)</div>
-        <div class="range-group" role="group" aria-label="Zeitraum wählen">
-          <button type="button" class="range-btn ${CONFIG.chartDays === 3 ? 'active' : ''}" onclick="setChartDays(3)">3 Tage</button>
-          <button type="button" class="range-btn ${CONFIG.chartDays === 7 ? 'active' : ''}" onclick="setChartDays(7)">7 Tage</button>
-          <button type="button" class="range-btn ${CONFIG.chartDays === 14 ? 'active' : ''}" onclick="setChartDays(14)">14 Tage</button>
-        </div>
-      </div>
-      <div class="chart-box">${buildChartHtml(item)}</div>
-    </div>
-    <div class="detail-bottom-grid">
-      <div class="detail-box">
-        <div class="sec-title">Item-Daten & Kaufplan</div>
-        <div class="action-row"><span>Empfohlene Kaufmenge:</span><strong>${effQty} Stk</strong></div>
-        <div class="action-row"><span>Günstigster Bestand (+5 % Floor):</span><span>${floorInfo}</span></div>
-        ${bandRow}
-        <div class="action-row"><span>Max. Einkaufspreis / Stk:</span><span>${fmtGoldHtml(item.buy_now)}</span></div>
-        <div class="action-row"><span>Fair Value (${refLbl}):</span><span>${fmtGoldHtml(item.fair_value)}</span></div>
-        <div class="action-row"><span>Ziel-Verkaufspreis / Stk:</span><span>${fmtGoldHtml(item.target_sell)}</span></div>
-        <div class="action-row"><span>Gesch. Relist-Deposit / Stk:</span><span>${fmtGoldHtml(item.est_deposit)}</span></div>
-        <div class="action-row"><span>Netto-Gewinn / Stk (ROI):</span><span style="color:${item.net_profit > 0 ? 'var(--green)' : 'var(--red)'}">${fmtGoldHtml(item.net_profit)} (${Number(item.net_roi_pct || 0).toFixed(1)} %)</span></div>
-        <div class="action-row sep">
-          <span>Gesamt-Invest → Netto-Gewinn:</span>
-          <span>${fmtGoldHtml(totalInv)} → <strong style="color:${totalNet > 0 ? 'var(--green)' : 'var(--red)'}">${totalNet > 0 ? '+' : ''}${fmtGoldHtml(totalNet)}</strong></span>
-        </div>
-        <div class="action-row"><span>Bestes Kauf- / VK-Fenster:</span><span>${esc(item.best_buy_window)} / ${esc(item.best_sell_window)}</span></div>
-      </div>
-      <div class="detail-box">
-        <div class="sec-title">Timing-Heatmap auf ${refLbl}-Basis (Grün = kaufen · Gold = verkaufen)</div>
-        ${buildHeatmap(item.heatmap)}
-      </div>
-    </div>`;
-
-  attachChartHover(item);
+function fmtGoldPlain(copper) {
+  const abs = Math.round(Math.abs(copper || 0));
+  return (copper < 0 ? '-' : '') + Math.floor(abs / 10000) + 'g ' + Math.floor((abs % 10000) / 100) + 's ' + (abs % 100) + 'c';
 }
 
-loadSavedConfig();
-renderPresetBar();
-syncSliders();
-loadData();
-</script>
-</body>
-</html>
+function fmtGoldAxis(copper) {
+  const abs = Math.max(0, Math.round(copper || 0));
+  if (abs >= 1000000) return (abs / 10000).toFixed(0) + 'g';
+  if (abs >= 10000) return (abs / 10000).toFixed(1).replace('.', ',') + 'g';
+  if (abs >= 100) return Math.round(abs / 100) + 's';
+  return abs + 'c';
+}
+
+function fmtShortDate(ts) {
+  const d = new Date(ts * 1000);
+  const p = n => String(n).padStart(2, '0');
+  return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '. ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+function fmtAxisDate(ts, days) {
+  const d = new Date(ts * 1000);
+  const p = n => String(n).padStart(2, '0');
+  const base = p(d.getDate()) + '.' + p(d.getMonth() + 1) + '.';
+  return days <= 3 ? base + ' ' + p(d.getHours()) + 'h' : base;
+}
+
+window.imgFallback = function(el) {
+  const span = document.createElement('span');
+  span.className = el.className + ' item-icon-fallback';
+  span.textContent = '⚜';
+  el.replaceWith(span);
+};
+
+function iconHtml(item, large) {
+  const cls = 'item-icon ' + (large ? 'item-icon-lg ' : '') + 'qb-' + esc(item.quality || 'COMMON');
+  if (item.icon_url && item.icon_url !== 'NONE') {
+    return '<img class="' + cls + '" src="' + esc(item.icon_url) + '" alt="" loading="lazy" onerror="imgFallback(this)" />';
+  }
+  return '<span class="' + cls + ' item-icon-fallback">⚜</span>';
+}
+
+function isConsumableOrCraft(cls) {
+  if (!cls) return false;
+  const s = cls.toLowerCase();
+  return ['verbrauch', 'handwerk', 'handel', 'reagenz', 'edelstein', 'consumable', 'trade', 'reagent'].some(k => s.includes(k));
+}
+
+function getNormalizedWeights() {
+  const w = CONFIG.weights;
+  const sum = w.profit + w.flip + w.roi + w.discount + w.volume;
+  if (sum <= 0) return { profit: 20, flip: 20, roi: 20, discount: 20, volume: 20 };
+  const f = 100 / sum;
+  return { profit: w.profit * f, flip: w.flip * f, roi: w.roi * f, discount: w.discount * f, volume: w.volume * f };
+}
+
+function getEffectiveQty(item) {
+  const base = item.base_rec_qty || item.rec_qty || 1;
+  if (CONFIG.maxInvest >= 525 || !item.buy_now) return base;
+  return Math.max(1, Math.min(base, Math.floor((CONFIG.maxInvest * 10000) / item.buy_now)));
+}
+
+function computeItemScore(item) {
+  const nw = getNormalizedWeights();
+  const effQty = getEffectiveQty(item);
+  const totalProfitCopper = (item.net_profit || 0) * effQty;
+  const totalProfitG = Math.max(0, totalProfitCopper) / 10000;
+  const turnover = (item.flip_rate_pct || 0) / 100;
+  const roi = Math.max(0, item.net_roi_pct || 0);
+  const discountPct = item.fair_value > 0 ? ((item.fair_value - item.buy_now) / item.fair_value) * 100 : 0;
+  const posDiscount = Math.max(0, discountPct);
+  const dailySold = item.daily_sold_est || 0;
+  const isCollecting = DATA && DATA.status === 'collecting';
+
+  let ep = nw.profit, ef = nw.flip, er = nw.roi, ed = nw.discount, ev = nw.volume;
+  if (isCollecting) {
+    const av = nw.profit + nw.roi + nw.discount;
+    const sc = av > 0 ? 65 / av : 0;
+    ep = nw.profit * sc; er = nw.roi * sc; ed = nw.discount * sc; ef = 0; ev = 0;
+  }
+
+  const factors = [
+    { name: 'Netto-ROI', max: er, pts: er * sat(roi, 20.0), valText: fmtNum(item.net_roi_pct || 0, 1) + ' %', math: fmtNum(er, 1) + ' × ' + fmtNum(roi, 1) + ' / (' + fmtNum(roi, 1) + ' + 20,0)' },
+    { name: 'Tägliche Flip-Rate', max: ef, pts: ef * sat(turnover, 0.20), valText: fmtNum(item.flip_rate_pct || 0, 1) + ' % / Tag', math: fmtNum(ef, 1) + ' × ' + fmtNum(turnover, 2) + ' / (' + fmtNum(turnover, 2) + ' + 0,20)' },
+    { name: 'Fair-Value-Rabatt (' + (item.ref_label || 'P10/P25') + ')', max: ed, pts: ed * sat(posDiscount, 15.0), valText: fmtNum(discountPct, 1) + ' %', math: fmtNum(ed, 1) + ' × ' + fmtNum(posDiscount, 1) + ' / (' + fmtNum(posDiscount, 1) + ' + 15,0)' },
+    { name: 'Tagesvolumen', max: ev, pts: ev * sat(dailySold, 12.0), valText: '~' + fmtNum(dailySold, 1) + ' Verkäufe / Tag', math: fmtNum(ev, 1) + ' × ' + fmtNum(dailySold, 1) + ' / (' + fmtNum(dailySold, 1) + ' + 12,0)' },
+    { name: 'Gesamtgewinn pro Flip', max: ep, pts: ep * sat(totalProfitG, CONFIG.halfGold), valText: fmtGoldPlain(totalProfitCopper) + ' (×' + effQty + ')', math: fmtNum(ep, 1) + ' × ' + fmtNum(totalProfitG, 2) + ' / (' + fmtNum(totalProfitG, 2) + ' + ' + fmtNum(CONFIG.halfGold, 1) + ')' }
+  ];
+
+  const rawScore = factors.reduce((s, f) => s + f.pts, 0);
+  const penalties = (item.flags || []).map(code => {
+    const info = FLAG_INFO[code] || { pts: 0, desc: 'Warn-Hinweis aktiv.' };
+    return { code, pts: info.pts > 0 ? Math.round(info.pts * CONFIG.penaltyMult * 10) / 10 : 0, desc: info.desc };
+  });
+  const totalPenalty = penalties.reduce((s, p) => s + p.pts, 0);
+  const score = (item.net_profit || 0) <= 0 ? 0 : Math.max(1.0, Math.min(isCollecting ? 65.0 : 99.0, rawScore - totalPenalty));
+  return { score: Math.round(score * 10) / 10, rawScore, totalPenalty, factors, penalties, isCollecting, effQty, totalProfitCopper };
+}
+
+function saveConfig() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(CONFIG)); } catch (_) {} }
+
+function loadSavedConfig() {
+  try {
+    const p = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (p && p.weights) {
+      CONFIG = {
+        presetId: p.presetId || 'custom',
+        weights: {
+          roi: Number(p.weights.roi ?? 25), flip: Number(p.weights.flip ?? 25),
+          discount: Number(p.weights.discount ?? 20), volume: Number(p.weights.volume ?? 15),
+          profit: Number(p.weights.profit ?? 15)
+        },
+        halfGold: Number(p.halfGold ?? 3.0),
+        penaltyMult: Number(p.penaltyMult ?? 1.0),
+        maxInvest: Number(p.maxInvest ?? 150),
+        chartDays: [3, 7, 14].includes(Number(p.chartDays)) ? Number(p.chartDays) : 14
+      };
+    }
+  } catch (_) {}
+}
+
+function syncSliders() {
+  document.getElementById('slWRoi').value = CONFIG.weights.roi;
+  document.getElementById('slWFlip').value = CONFIG.weights.flip;
+  document.getElementById('slWDiscount').value = CONFIG.weights.discount;
+  document.getElementById('slWVolume').value = CONFIG.weights.volume;
+  document.getElementById('slWProfit').value = CONFIG.weights.profit;
+  document.getElementById('slHalfGold').value = CONFIG.halfGold;
+  document.getElementById('slPenaltyMult').value = Math.round(CONFIG.penaltyMult * 100);
+  document.getElementById('slMaxInvest').value = CONFIG.maxInvest;
+
+  const nw = getNormalizedWeights();
+  const capTxt = CONFIG.maxInvest >= 525 ? 'Unbegrenzt' : CONFIG.maxInvest + 'g';
+  document.getElementById('lblWRoi').textContent = fmtNum(nw.roi, 0) + ' Pkt';
+  document.getElementById('lblWFlip').textContent = fmtNum(nw.flip, 0) + ' Pkt';
+  document.getElementById('lblWDiscount').textContent = fmtNum(nw.discount, 0) + ' Pkt';
+  document.getElementById('lblWVolume').textContent = fmtNum(nw.volume, 0) + ' Pkt';
+  document.getElementById('lblWProfit').textContent = fmtNum(nw.profit, 0) + ' Pkt';
+  document.getElementById('lblHalfGold').textContent = fmtNum(CONFIG.halfGold, 1) + 'g';
+  document.getElementById('lblPenaltyMult').textContent = Math.round(CONFIG.penaltyMult * 100) + ' %';
+  document.getElementById('lblMaxInvest').textContent = capTxt;
+  document.getElementById
