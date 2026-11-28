@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 WoW: Forever Cloud Auto-Flipper (EU / Normal PvE / Allianz -> Ruleset 2, House 111)
+Variante C: Positionslimit, Preisband-Einstieg, kalibrierter Score & Katalog-Backfill.
 Keine externen Pakete noetig (Python 3.10+ Standardbibliothek).
-Abwaertskompatibel mit bestehenden wow_forever.db Datenbanken.
 """
 
 import base64
@@ -14,6 +14,7 @@ import statistics
 import urllib.parse
 import urllib.request
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 
 REGION = "eu"
@@ -23,7 +24,9 @@ RULESET_ID = 2
 HOUSE_ID = 111
 AH_CUT = 0.05
 KEEP_DAYS = 14
-MAX_SALES_GAP_SEC = 7200  # Max. 2 Stunden zwischen Scans fuer Komplettverkauf-Schaetzung
+MAX_SALES_GAP_SEC = 7200
+DEFAULT_MAX_INVEST_COPPER = 150 * 10000  # 150g Standard-Positionslimit (Variante C)
+ENTRY_BAND_PCT = 0.30                    # Einstieg im untersten 30%-Band der Historie
 DB_PATH = "wow_forever.db"
 EXPORT_JSON_PATH = "flips_export.json"
 
@@ -98,9 +101,9 @@ def init_db(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
-def http_get_json(url: str, headers: dict) -> dict:
+def http_get_json(url: str, headers: dict, timeout: int = 25) -> dict:
     req = urllib.request.Request(url, headers={**headers, "Accept-Encoding": "gzip"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read()
         if resp.headers.get("Content-Encoding") == "gzip":
             raw = gzip.decompress(raw)
@@ -153,7 +156,7 @@ def fetch_auctions(token: str) -> list:
     headers = {"Authorization": f"Bearer {token}"}
     base = f"https://{REGION}.api.blizzard.com"
     idx_url = f"{base}/data/wow/ruleset/{RULESET_ID}/auctions/index?namespace={NAMESPACE_DYNAMIC}"
-    index_data = http_get_json(idx_url, headers)
+    index_data = http_get_json(idx_url, headers, timeout=60)
 
     house_href = None
     for entry in index_data.get("auctions", []):
@@ -165,12 +168,12 @@ def fetch_auctions(token: str) -> list:
     if not house_href:
         house_href = f"{base}/data/wow/ruleset/{RULESET_ID}/auctions/{HOUSE_ID}"
 
-    payload = http_get_json(ensure_namespace(house_href, NAMESPACE_DYNAMIC), headers)
+    payload = http_get_json(ensure_namespace(house_href, NAMESPACE_DYNAMIC), headers, timeout=60)
     auctions = list(payload.get("auctions", []))
 
     comm_href = payload.get("commodities", {}).get("href")
     if comm_href:
-        comm_payload = http_get_json(ensure_namespace(comm_href, NAMESPACE_DYNAMIC), headers)
+        comm_payload = http_get_json(ensure_namespace(comm_href, NAMESPACE_DYNAMIC), headers, timeout=60)
         auctions.extend(comm_payload.get("auctions", []))
 
     return auctions
@@ -193,7 +196,7 @@ def fetch_item_icon(base: str, headers: dict, iid: int, media_href: str, hit_ns:
 
     for url in urls:
         try:
-            mdata = http_get_json(url, headers)
+            mdata = http_get_json(url, headers, timeout=15)
             for asset in mdata.get("assets", []):
                 if asset.get("key") == "icon" and asset.get("value"):
                     return str(asset["value"])
@@ -202,77 +205,114 @@ def fetch_item_icon(base: str, headers: dict, iid: int, media_href: str, hit_ns:
     return "NONE"
 
 
-def fetch_missing_item_meta(conn: sqlite3.Connection, token: str, item_ids: list) -> None:
-    if not item_ids:
-        return
-    cur = conn.cursor()
-    placeholders = ",".join("?" * len(item_ids))
-    complete = {
-        row[0]
-        for row in cur.execute(
-            f"""
-            SELECT item_id FROM item_meta
-            WHERE item_id IN ({placeholders})
-              AND COALESCE(icon_url, '') != ''
-              AND COALESCE(item_class, '') != ''
-            """,
-            item_ids,
-        )
-    }
-    missing = [iid for iid in item_ids if iid not in complete]
-    if not missing:
-        return
-
-    headers = {"Authorization": f"Bearer {token}"}
-    base = f"https://{REGION}.api.blizzard.com"
+def _fetch_one_item_meta(
+    base: str, headers: dict, iid: int, existing, need_icon: bool
+) -> tuple:
     namespaces = (
         NAMESPACE_STATIC,
         f"static-classic1x-{REGION}",
         f"static-classic-{REGION}",
         f"static-{REGION}",
     )
+    name = existing[0] if existing else f"Item #{iid}"
+    sell_price = existing[1] if existing else 0
+    quality = existing[2] if existing else "COMMON"
+    item_class = (existing[3] or "") if existing else ""
+    icon_url = (existing[4] or "") if existing else ""
+    media_href = ""
+    hit_ns = NAMESPACE_STATIC
 
-    for iid in missing[:80]:
-        existing = cur.execute(
-            "SELECT name, sell_price, quality, item_class, icon_url FROM item_meta WHERE item_id = ?",
-            (iid,),
-        ).fetchone()
+    for ns in namespaces:
+        try:
+            url = f"{base}/data/wow/item/{iid}?namespace={ns}&locale=de_DE"
+            data = http_get_json(url, headers, timeout=15)
+            name = extract_localized(data.get("name"), name)
+            sell_price = int(data.get("sell_price", sell_price))
+            quality = data.get("quality", {}).get("type", quality) or quality
+            item_class = extract_localized(data.get("item_class", {}).get("name"), item_class)
+            media_href = data.get("media", {}).get("key", {}).get("href", "")
+            hit_ns = ns
+            break
+        except Exception:
+            continue
 
-        name = existing[0] if existing else f"Item #{iid}"
-        sell_price = existing[1] if existing else 0
-        quality = existing[2] if existing else "COMMON"
-        item_class = (existing[3] or "") if existing else ""
-        icon_url = (existing[4] or "") if existing else ""
-        media_href = ""
-        hit_ns = NAMESPACE_STATIC
+    if need_icon and not icon_url:
+        icon_url = fetch_item_icon(base, headers, iid, media_href, hit_ns)
+    if not item_class:
+        item_class = "Sonstiges"
 
-        for ns in namespaces:
-            try:
-                url = f"{base}/data/wow/item/{iid}?namespace={ns}&locale=de_DE"
-                data = http_get_json(url, headers)
-                name = extract_localized(data.get("name"), name)
-                sell_price = int(data.get("sell_price", sell_price))
-                quality = data.get("quality", {}).get("type", quality) or quality
-                item_class = extract_localized(data.get("item_class", {}).get("name"), item_class)
-                media_href = data.get("media", {}).get("key", {}).get("href", "")
-                hit_ns = ns
+    return (iid, name, sell_price, quality, item_class, icon_url)
+
+
+def fetch_missing_item_meta(
+    conn: sqlite3.Connection,
+    token: str,
+    priority_ids: list,
+    catalog_ids: list,
+    max_priority: int = 100,
+    max_catalog: int = 250,
+) -> None:
+    cur = conn.cursor()
+    existing_map = {
+        row[0]: (row[1], row[2], row[3], row[4] or "", row[5] or "")
+        for row in cur.execute(
+            "SELECT item_id, name, sell_price, quality, item_class, icon_url FROM item_meta"
+        )
+    }
+
+    jobs = []
+    seen = set()
+
+    # 1) Top-Flips: vollständige Metadaten inkl. Icon
+    for iid in priority_ids:
+        if iid in seen:
+            continue
+        ex = existing_map.get(iid)
+        if not ex or not ex[3] or not ex[4]:
+            jobs.append((iid, ex, True))
+            seen.add(iid)
+            if len(jobs) >= max_priority:
                 break
+
+    # 2) Gesamter AH-Katalog: Namen, Qualität, Kategorie & NPC-Preis nachladen (schnell, ohne Icon-Extra-Call)
+    cat_added = 0
+    for iid in catalog_ids:
+        if iid in seen or iid in existing_map:
+            continue
+        jobs.append((iid, None, False))
+        seen.add(iid)
+        cat_added += 1
+        if cat_added >= max_catalog:
+            break
+
+    if not jobs:
+        return
+
+    headers = {"Authorization": f"Bearer {token}"}
+    base = f"https://{REGION}.api.blizzard.com"
+    results = []
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        futs = [
+            pool.submit(_fetch_one_item_meta, base, headers, iid, ex, need_icon)
+            for iid, ex, need_icon in jobs
+        ]
+        for fut in as_completed(futs):
+            try:
+                results.append(fut.result())
             except Exception:
                 continue
 
-        if not icon_url:
-            icon_url = fetch_item_icon(base, headers, iid, media_href, hit_ns)
-        if not item_class:
-            item_class = "Sonstiges"
-
-        cur.execute(
+    if results:
+        cur.executemany(
             """
             INSERT OR REPLACE INTO item_meta(item_id, name, sell_price, quality, item_class, icon_url)
             VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (iid, name, sell_price, quality, item_class, icon_url),
+            results,
         )
-    conn.commit()
+        conn.commit()
+        print(f"[META OK] {len(results)} Items aktualisiert (davon Katalog-Backfill: {cat_added}).")
 
 
 def sync_and_prune(conn: sqlite3.Connection, token: str) -> int:
@@ -438,6 +478,7 @@ def select_diversified_pool(candidates: list, max_total: int = 240) -> list:
         return sorted(candidates, key=lambda x: x["score"], reverse=True)
 
     selected = {}
+    clean = [c for c in candidates if "SUFFIX_GEAR" not in c["flags"] and "BAIT" not in c["flags"]]
 
     def add_top(items: list, limit: int) -> None:
         added = 0
@@ -449,13 +490,11 @@ def select_diversified_pool(candidates: list, max_total: int = 240) -> list:
                 if added >= limit or len(selected) >= max_total:
                     break
 
-    # 1) Ausgewogener Standard-Score
-    add_top(sorted(candidates, key=lambda x: x["score"], reverse=True), 80)
+    # 1) Ausgewogener Variante-C-Score (mit 150g Positionslimit)
+    add_top(sorted(clean, key=lambda x: x["score"], reverse=True), 90)
 
-    # 2) Kleines Budget / Low-Income Flips (Einkauf <= 5g, Fokus auf ROI, Umschlag & Rabatt)
-    low_budget = [
-        c for c in candidates if c["buy_now"] <= 50000 and "SUFFIX_GEAR" not in c["flags"]
-    ]
+    # 2) Kleines Budget (Einkauf <= 5g, Fokus auf ROI & Flip-Rate)
+    low_budget = [c for c in clean if c["buy_now"] <= 50000]
     low_budget.sort(
         key=lambda c: (
             35.0 * sat(c["net_roi_pct"], 20.0)
@@ -468,11 +507,9 @@ def select_diversified_pool(candidates: list, max_total: int = 240) -> list:
     )
     add_top(low_budget, 60)
 
-    # 3) Hoher Umschlag / Schnelle Flips & Verbrauchbares
-    fast_movers = [
-        c for c in candidates if "SUFFIX_GEAR" not in c["flags"]
-    ]
-    fast_movers.sort(
+    # 3) Hoher Umschlag / Verbrauchsgüter & Handwerk
+    fast_movers = sorted(
+        clean,
         key=lambda c: (
             40.0 * sat(c["flip_rate_pct"] / 100.0, 0.20)
             + 30.0 * sat(c["daily_sold_est"], 15.0)
@@ -483,15 +520,14 @@ def select_diversified_pool(candidates: list, max_total: int = 240) -> list:
     )
     add_top(fast_movers, 50)
 
-    # 4) Große Margen / Maximaler Gesamtgewinn pro Flip
+    # 4) Große Margen (höchster potenzieller Gesamtgewinn)
     high_profit = sorted(
-        [c for c in candidates if "SUFFIX_GEAR" not in c["flags"]],
-        key=lambda c: c["net_profit"] * c["rec_qty"],
+        clean,
+        key=lambda c: c["net_profit"] * c["base_rec_qty"],
         reverse=True,
     )
-    add_top(high_profit, 50)
+    add_top(high_profit, 40)
 
-    # Verbleibende Plaetze mit bestem Standard-Score auffuellen
     if len(selected) < max_total:
         add_top(
             sorted(candidates, key=lambda x: x["score"], reverse=True),
@@ -542,6 +578,14 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         if len(v1_snaps) >= 2
         else 0.0
     )
+
+    all_latest_ids = [
+        r[0]
+        for r in cur.execute(
+            "SELECT item_id FROM item_stats WHERE snapshot_id = ? ORDER BY listing_count DESC",
+            (latest_id,),
+        ).fetchall()
+    ]
 
     latest_rows = cur.execute(
         """
@@ -617,8 +661,13 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         h_72h = [r for r in h if snap_meta[r[0]][0] >= cutoff_72h]
         history_export = [
             [snap_meta[r[0]][0], r[2], calc_ref_price(r[3], r[4], r[7]), r[5], r[6]]
-            for r in h_72h
+            for r in h
         ]
+
+        sorted_mins = sorted(r[2] for r in h)
+        hist_min_p30 = percentile_sorted(sorted_mins, ENTRY_BAND_PCT)
+        cheaper_cnt = sum(1 for v in sorted_mins if v < buy_price)
+        entry_pct = round((cheaper_cnt / len(sorted_mins)) * 100.0, 1) if sorted_mins else 50.0
 
         if is_collecting:
             ref_now = cur_p25 if cur_p25 > 0 else cur_p10
@@ -632,12 +681,13 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
             net_roi = (net_profit / buy_price) * 100.0
             if net_roi < 8.0:
                 continue
-            rec_qty = max(1, min(10, cur_qty // 4))
+            base_rec_qty = max(1, min(10, cur_qty // 4))
             if not is_bait and cur_bottom_qty > 0:
-                rec_qty = min(rec_qty, cur_bottom_qty)
+                base_rec_qty = min(base_rec_qty, cur_bottom_qty)
+            rec_qty = min(base_rec_qty, max(1, DEFAULT_MAX_INVEST_COPPER // buy_price))
             total_profit_g = (net_profit * rec_qty) / 10000.0
-            penalty = 25.0 if has_suffix else 0.0
-            raw_score = 30.0 * sat(total_profit_g, 5.0) + 25.0 * sat(net_roi, 20.0) + 10.0 * sat(cur_cnt, 12.0)
+            penalty = (25.0 if has_suffix else 0.0) + (20.0 if is_bait else 0.0)
+            raw_score = 20.0 * sat(total_profit_g, 3.0) + 30.0 * sat(net_roi, 20.0) + 15.0 * sat(cur_cnt, 12.0)
             score = max(1.0, min(65.0, raw_score - penalty))
             candidates.append(
                 {
@@ -659,7 +709,10 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
                     "flip_rate_pct": 0.0,
                     "cur_qty": cur_qty,
                     "bottom_qty": cur_bottom_qty,
+                    "base_rec_qty": base_rec_qty,
                     "rec_qty": rec_qty,
+                    "entry_pct": entry_pct,
+                    "hist_min_p30": hist_min_p30,
                     "best_buy_window": "Sammelt Daten...",
                     "best_sell_window": "Sammelt Daten...",
                     "flags": flags,
@@ -670,6 +723,10 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
             continue
 
         if len(h) < 2:
+            continue
+
+        # Variante C Einstiegs-Disziplin: Nur kaufen, wenn Preis im untersten 30%-Band liegt
+        if len(h) >= 12 and buy_price > hist_min_p30:
             continue
 
         avg_cnt = statistics.mean(r[7] for r in h)
@@ -774,29 +831,32 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         if net_profit <= 0:
             continue
 
-        if est_deposit > net_profit * 0.40:
+        # Schaerfere Deposit-Warnung (ab 25% des Netto-Gewinns)
+        if est_deposit > net_profit * 0.25:
             flags.append("HIGH_DEPOSIT")
 
         net_roi = (net_profit / buy_price) * 100.0
         discount_pct = ((fair_value - buy_price) / fair_value) * 100.0
 
-        # Harte Untergrenze bei 8% Netto-ROI fuer liquide Verbrauchsgueter
         if net_roi < 8.0 or daily_sold < 1.5:
             continue
 
-        rec_qty = max(1, int(min(cur_qty * 0.25, max(1.0, daily_sold * 0.35))))
+        base_rec_qty = max(1, int(min(cur_qty * 0.25, max(1.0, daily_sold * 0.35))))
         if not is_bait and cur_bottom_qty > 0:
-            rec_qty = min(rec_qty, cur_bottom_qty)
+            base_rec_qty = min(base_rec_qty, cur_bottom_qty)
+
+        rec_qty = min(base_rec_qty, max(1, DEFAULT_MAX_INVEST_COPPER // buy_price))
 
         total_profit_g = (net_profit * rec_qty) / 10000.0
         pos_discount = max(0.0, discount_pct)
 
+        # Kalibrierte Variante-C Score-Formel
         raw_score = (
-            30.0 * sat(total_profit_g, 5.0)
+            15.0 * sat(total_profit_g, 3.0)
             + 25.0 * sat(daily_turnover, 0.20)
-            + 20.0 * sat(net_roi, 20.0)
-            + 15.0 * sat(pos_discount, 15.0)
-            + 10.0 * sat(daily_sold, 12.0)
+            + 25.0 * sat(net_roi, 20.0)
+            + 20.0 * sat(pos_discount, 15.0)
+            + 15.0 * sat(daily_sold, 12.0)
         )
 
         penalty = 0.0
@@ -810,6 +870,8 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
             penalty += 18.0
         if "NO_REBOUND" in flags:
             penalty += 12.0
+        if "BAIT" in flags:
+            penalty += 20.0
         if "SUFFIX_GEAR" in flags:
             penalty += 25.0
 
@@ -836,7 +898,10 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
                 "flip_rate_pct": round(daily_turnover * 100.0, 1),
                 "cur_qty": cur_qty,
                 "bottom_qty": cur_bottom_qty,
+                "base_rec_qty": base_rec_qty,
                 "rec_qty": rec_qty,
+                "entry_pct": entry_pct,
+                "hist_min_p30": hist_min_p30,
                 "best_buy_window": f"{WEEKDAYS_DE[best_buy_key[0]]} {best_buy_key[1]:02d}-{best_buy_key[1]+4:02d}h",
                 "best_sell_window": f"{WEEKDAYS_DE[best_sell_key[0]]} {best_sell_key[1]:02d}-{best_sell_key[1]+4:02d}h",
                 "flags": flags,
@@ -847,7 +912,13 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
 
     top = select_diversified_pool(candidates, max_total=max_total)
 
-    fetch_missing_item_meta(conn, token, [c["item_id"] for c in top])
+    fetch_missing_item_meta(
+        conn,
+        token,
+        priority_ids=[c["item_id"] for c in top],
+        catalog_ids=all_latest_ids,
+    )
+
     for c in top:
         row = cur.execute(
             "SELECT name, quality, item_class, icon_url FROM item_meta WHERE item_id = ?",
@@ -859,6 +930,10 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
             c["item_class"] = row[2] or ""
             c["icon_url"] = "" if row[3] == "NONE" else (row[3] or "")
 
+    named_items_cnt = cur.execute(
+        "SELECT COUNT(*) FROM item_meta WHERE name NOT LIKE 'Item #%'"
+    ).fetchone()[0]
+
     export_payload = {
         "market": "EU / Normal (PvE) / Allianz",
         "ruleset_id": RULESET_ID,
@@ -868,12 +943,17 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         "snapshots": len(snaps),
         "hours_span": round(hours_span, 1),
         "total_listings": latest_listings,
+        "total_items_tracked": len(all_latest_ids),
+        "named_items_count": named_items_cnt,
         "flips": top,
     }
 
     with open(EXPORT_JSON_PATH, "w", encoding="utf-8") as f:
         json.dump(export_payload, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"[EXPORT OK] {len(top)} Empfehlungen (aus {len(candidates)} Kandidaten) geschrieben (v2_hours={v2_hours:.1f}).")
+    print(
+        f"[EXPORT OK] {len(top)} Empfehlungen (aus {len(candidates)} Kandidaten, "
+        f"{len(all_latest_ids)} aktive Items im Markt, {named_items_cnt} benannt, v2_hours={v2_hours:.1f})."
+    )
 
 
 def main() -> None:
@@ -884,5 +964,4 @@ def main() -> None:
     build_export(conn, token)
 
 
-if __name__ == "__main__":
-    main()
+if __
