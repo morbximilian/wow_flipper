@@ -9,80 +9,55 @@
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap" rel="stylesheet" />
 <style>
   :root {
-    --bg: #080a0f;
-    --bg-glow: #101626;
-    --panel: #111520;
-    --panel-2: #171d2c;
-    --panel-inset: #0b0e16;
-    --border: #3a3122;
-    --border-gold: #8c6d38;
-    --border-bright: #c89b3c;
-    --text: #ece6d9;
-    --muted: #989386;
-    --gold: #ffd100;
-    --gold-soft: #e2b857;
-    --green: #34d369;
-    --amber: #f5a623;
-    --red: #e5484d;
-    --blue: #58b4ff;
-    --alliance: #234785;
+    --bg: #080a0f; --panel: #111520; --panel-2: #171d2c; --inset: #0b0e16;
+    --border: #3a3122; --border-gold: #8c6d38; --border-bright: #c89b3c;
+    --text: #ece6d9; --muted: #989386; --gold: #ffd100; --gold-soft: #e2b857;
+    --green: #34d369; --amber: #f5a623; --red: #e5484d; --blue: #58b4ff;
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0;
-    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     background:
       radial-gradient(ellipse 90% 420px at 50% -80px, rgba(168, 124, 46, 0.16), transparent 72%),
       radial-gradient(ellipse 70% 380px at 50% 105%, rgba(35, 71, 133, 0.18), transparent 72%),
       var(--bg);
-    color: var(--text);
-    line-height: 1.45;
-    min-height: 100vh;
+    color: var(--text); line-height: 1.45; min-height: 100vh;
   }
-  .font-wow {
-    font-family: 'Cinzel', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
-    letter-spacing: 0.45px;
-  }
+  .font-wow { font-family: 'Cinzel', 'Palatino Linotype', Georgia, serif; letter-spacing: 0.45px; }
   .wrap { max-width: 1520px; margin: 0 auto; padding: 18px 20px 42px; }
+  .hidden { display: none !important; }
 
-  /* WoW Header-Leiste */
   header {
     display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center;
-    padding: 16px 20px; margin-bottom: 16px; border-radius: 10px;
+    padding: 15px 20px; margin-bottom: 16px; border-radius: 10px;
     background: linear-gradient(180deg, #1b2234 0%, #10141f 100%);
     border: 1px solid var(--border-gold);
     box-shadow: inset 0 1px 0 rgba(255, 224, 130, 0.18), 0 10px 28px rgba(0, 0, 0, 0.55);
-    position: relative;
   }
   .brand { display: flex; align-items: center; gap: 14px; }
   .crest {
     width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0;
     display: flex; align-items: center; justify-content: center;
     background: radial-gradient(circle at 35% 30%, #2d5aa8, #122449 75%);
-    border: 2px solid var(--border-bright);
+    border: 2px solid var(--border-bright); font-size: 1.35rem; color: var(--gold);
     box-shadow: inset 0 0 10px rgba(0,0,0,0.6), 0 0 14px rgba(200, 155, 60, 0.25);
-    font-size: 1.35rem; color: var(--gold);
   }
-  h1 {
-    margin: 0; font-size: 1.42rem; color: var(--gold);
-    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
-  }
+  h1 { margin: 0; font-size: 1.4rem; color: var(--gold); text-shadow: 0 2px 6px rgba(0,0,0,0.85); }
   .sub { font-size: 0.83rem; color: var(--muted); margin-top: 2px; }
   .header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-  /* Klassische WoW-Buttons */
   .btn {
     background: linear-gradient(180deg, #212a3f 0%, #131926 100%);
     color: var(--text); border: 1px solid var(--border-gold);
     padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 0.83rem; font-weight: 600;
-    box-shadow: inset 0 1px 0 rgba(255, 224, 130, 0.14), 0 2px 6px rgba(0, 0, 0, 0.45);
+    box-shadow: inset 0 1px 0 rgba(255, 224, 130, 0.14), 0 2px 6px rgba(0,0,0,0.45);
     transition: filter 0.14s, border-color 0.14s, color 0.14s;
   }
   .btn:hover { border-color: var(--gold); color: var(--gold); filter: brightness(1.1); }
+  .btn:disabled { opacity: 0.6; cursor: wait; }
   .btn-wow {
     background: linear-gradient(180deg, #8b1e1e 0%, #4f0e0e 100%);
-    border-color: var(--border-bright); color: #ffe7a3;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+    border-color: var(--border-bright); color: #ffe7a3; text-shadow: 0 1px 2px rgba(0,0,0,0.85);
   }
   .btn-wow:hover { color: #fff4cc; border-color: var(--gold); filter: brightness(1.14); }
   .btn-sm { padding: 6px 11px; font-size: 0.78rem; }
@@ -92,8 +67,6 @@
     background: rgba(200, 155, 60, 0.12); border: 1px solid rgba(200, 155, 60, 0.5);
     color: #f7dfa0; font-size: 0.85rem; display: none;
   }
-
-  /* KPI-Karten */
   .kpis {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
     gap: 12px; margin-bottom: 15px;
@@ -104,127 +77,97 @@
     box-shadow: inset 0 1px 0 rgba(255, 215, 110, 0.08);
   }
   .kpi .lbl { font-size: 0.71rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
-  .kpi .val { font-size: 1.22rem; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kpi .val { font-size: 1.2rem; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
 
-  /* WoW-Ledger-Tabs */
   .nav-tabs {
     display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px;
-    border-bottom: 2px solid var(--border-gold); padding-bottom: 0;
+    border-bottom: 2px solid var(--border-gold);
   }
   .nav-tab {
     background: linear-gradient(180deg, #151a28 0%, #0e121b 100%);
     color: var(--muted); border: 1px solid var(--border); border-bottom: none;
     padding: 10px 18px; border-radius: 8px 8px 0 0; cursor: pointer;
     font-size: 0.88rem; font-weight: 700; position: relative; top: 2px;
-    transition: color 0.14s, background 0.14s, border-color 0.14s;
   }
   .nav-tab:hover { color: var(--gold-soft); border-color: var(--border-gold); }
   .nav-tab.active {
     background: linear-gradient(180deg, #242e47 0%, #151b2a 100%);
-    color: var(--gold); border-color: var(--border-bright);
-    border-bottom: 2px solid #151b2a;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+    color: var(--gold); border-color: var(--border-bright); border-bottom: 2px solid #151b2a;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
   }
   .tab-count {
     display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
-    font-size: 0.72rem; background: rgba(0, 0, 0, 0.4); color: var(--gold-soft);
+    font-size: 0.72rem; background: rgba(0,0,0,0.4); color: var(--gold-soft);
     border: 1px solid rgba(200, 155, 60, 0.35);
   }
 
-  /* Strategie-Karte & Regler */
   .panel-frame {
     background: linear-gradient(180deg, #151a28 0%, #10141f 100%);
     border: 1px solid var(--border); border-radius: 10px;
-    box-shadow: inset 0 1px 0 rgba(255, 215, 110, 0.08), 0 8px 24px rgba(0, 0, 0, 0.4);
+    box-shadow: inset 0 1px 0 rgba(255, 215, 110, 0.08), 0 8px 24px rgba(0,0,0,0.4);
   }
   .strategy-card { padding: 14px 16px; margin-bottom: 12px; }
-  .strategy-top {
-    display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center;
-  }
+  .strategy-top { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
   .preset-group { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
-  .preset-label {
-    font-size: 0.72rem; color: var(--gold-soft); text-transform: uppercase;
-    letter-spacing: 0.6px; margin-right: 4px; font-weight: 700;
-  }
+  .preset-label { font-size: 0.72rem; color: var(--gold-soft); text-transform: uppercase; letter-spacing: 0.6px; margin-right: 4px; font-weight: 700; }
   .preset-pill {
-    background: var(--panel-inset); color: var(--muted); border: 1px solid var(--border);
-    padding: 6px 13px; border-radius: 6px; font-size: 0.8rem; font-weight: 600;
-    cursor: pointer; transition: all 0.14s;
+    background: var(--inset); color: var(--muted); border: 1px solid var(--border);
+    padding: 6px 13px; border-radius: 6px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
   }
   .preset-pill:hover { color: var(--text); border-color: var(--border-gold); }
   .preset-pill.active {
-    background: linear-gradient(180deg, rgba(200, 155, 60, 0.25), rgba(140, 109, 56, 0.16));
+    background: linear-gradient(180deg, rgba(200,155,60,0.25), rgba(140,109,56,0.16));
     color: var(--gold); border-color: var(--border-bright);
-    box-shadow: 0 0 10px rgba(200, 155, 60, 0.18);
   }
   .preset-pill.custom-tag {
-    border-style: dashed; color: var(--blue); border-color: rgba(88, 180, 255, 0.55);
-    background: rgba(88, 180, 255, 0.1); cursor: default;
+    border-style: dashed; color: var(--blue); border-color: rgba(88,180,255,0.55);
+    background: rgba(88,180,255,0.1); cursor: default;
   }
   .strategy-desc {
     margin-top: 9px; font-size: 0.8rem; color: var(--muted);
     display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
   }
-  .tuning-drawer {
-    display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);
-  }
+  .tuning-drawer { display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
   .tuning-drawer.open { display: block; }
   .tuning-section-title {
-    font-size: 0.72rem; color: var(--gold-soft); text-transform: uppercase;
-    letter-spacing: 0.5px; margin: 0 0 10px 0; font-weight: 700;
-    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    font-size: 0.72rem; color: var(--gold-soft); text-transform: uppercase; letter-spacing: 0.5px;
+    margin: 0 0 10px 0; font-weight: 700; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
   }
-  .slider-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 12px; margin-bottom: 14px;
-  }
-  .slider-item {
-    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
-    padding: 10px 12px;
-  }
-  .slider-head {
-    display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
-    font-size: 0.8rem; font-weight: 600; margin-bottom: 7px;
-  }
+  .slider-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .slider-item { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .slider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.8rem; font-weight: 600; margin-bottom: 7px; }
   .slider-val {
     font-size: 0.76rem; color: var(--gold); font-variant-numeric: tabular-nums;
-    background: rgba(200, 155, 60, 0.15); border: 1px solid rgba(200, 155, 60, 0.3);
+    background: rgba(200,155,60,0.15); border: 1px solid rgba(200,155,60,0.3);
     padding: 1px 7px; border-radius: 999px; white-space: nowrap;
   }
   .slider-sub { font-size: 0.71rem; color: var(--muted); margin-top: 5px; }
   input[type="range"] {
     -webkit-appearance: none; appearance: none; width: 100%; height: 6px;
-    background: var(--panel-inset); border-radius: 999px; outline: none;
-    border: 1px solid var(--border); cursor: pointer;
+    background: var(--inset); border-radius: 999px; border: 1px solid var(--border); cursor: pointer;
   }
   input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none; appearance: none; width: 16px; height: 16px;
-    border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe680, #b88424);
-    border: 2px solid #0b0e16; box-shadow: 0 0 6px rgba(255, 209, 0, 0.45); cursor: pointer;
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ffe680, #b88424);
+    border: 2px solid #0b0e16; box-shadow: 0 0 6px rgba(255,209,0,0.45); cursor: pointer;
   }
   input[type="range"]::-moz-range-thumb {
-    width: 16px; height: 16px; border-radius: 50%; background: var(--gold);
-    border: 2px solid #0b0e16; cursor: pointer;
+    width: 16px; height: 16px; border-radius: 50%; background: var(--gold); border: 2px solid #0b0e16; cursor: pointer;
   }
 
-  /* Filter-Leisten */
-  .filters {
-    display: flex; flex-wrap: wrap; gap: 10px; align-items: end;
-    padding: 12px 15px; margin-bottom: 14px;
-  }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 12px 15px; margin-bottom: 14px; }
   .fgroup { display: flex; flex-direction: column; gap: 4px; }
   .fgroup label { font-size: 0.71rem; color: var(--gold-soft); text-transform: uppercase; letter-spacing: 0.3px; }
   .fgroup input, .fgroup select {
-    background: var(--panel-inset); color: var(--text); border: 1px solid var(--border);
+    background: var(--inset); color: var(--text); border: 1px solid var(--border);
     padding: 7px 10px; border-radius: 6px; font-size: 0.84rem;
   }
   .fgroup input:focus, .fgroup select:focus { outline: none; border-color: var(--border-bright); }
   .fcheck { display: flex; align-items: center; gap: 6px; padding: 7px 4px; font-size: 0.83rem; cursor: pointer; }
 
-  /* Tabellen-Karten */
   .card {
     background: var(--panel); border: 1px solid var(--border-gold); border-radius: 10px;
-    overflow: hidden; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    overflow: hidden; box-shadow: 0 10px 28px rgba(0,0,0,0.45);
   }
   .list-card { margin-bottom: 18px; }
   .list-bar {
@@ -233,31 +176,24 @@
     border-bottom: 1px solid var(--border); font-size: 0.79rem; color: var(--muted); flex-wrap: wrap;
   }
   .table-wrap { max-height: 46vh; min-height: 220px; overflow-y: auto; overflow-x: hidden; }
-  table { width: 100%; border-collapse: collapse; font-size: 0.84rem; table-layout: auto; }
-  th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid rgba(58, 49, 34, 0.55); vertical-align: middle; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+  th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid rgba(58,49,34,0.55); vertical-align: middle; }
   th {
     position: sticky; top: 0; background: #161c2b; color: var(--gold-soft);
     font-size: 0.71rem; text-transform: uppercase; letter-spacing: 0.4px;
     z-index: 2; white-space: nowrap; border-bottom: 1px solid var(--border-gold);
   }
   tbody tr { cursor: pointer; transition: background 0.12s; }
-  tbody tr:hover { background: rgba(200, 155, 60, 0.08); }
-  tbody tr.active {
-    background: linear-gradient(90deg, rgba(200, 155, 60, 0.18), rgba(35, 71, 133, 0.14));
-  }
+  tbody tr:hover { background: rgba(200,155,60,0.08); }
+  tbody tr.active { background: linear-gradient(90deg, rgba(200,155,60,0.18), rgba(35,71,133,0.14)); }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .subval { display: block; font-size: 0.72rem; color: var(--muted); margin-top: 1px; }
   .win-cell { font-size: 0.78rem; white-space: nowrap; line-height: 1.35; }
-  .win-k { color: var(--green); }
-  .win-v { color: var(--gold); }
+  .win-k { color: var(--green); } .win-v { color: var(--gold); }
 
-  /* Klassische WoW-Münzen */
   .coin { display: inline-flex; align-items: center; gap: 2px; margin-left: 3px; }
   .coin:first-child { margin-left: 0; }
-  .coin-dot {
-    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
-    vertical-align: middle; box-shadow: inset -1px -1px 2px rgba(0,0,0,0.45);
-  }
+  .coin-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: middle; box-shadow: inset -1px -1px 2px rgba(0,0,0,0.45); }
   .coin-g { background: radial-gradient(circle at 35% 30%, #fff3a1, #e5b100 65%, #8f6800); }
   .coin-s { background: radial-gradient(circle at 35% 30%, #ffffff, #c0c6d1 65%, #737b87); }
   .coin-c { background: radial-gradient(circle at 35% 30%, #ffcaa0, #d47b3a 65%, #7d3e14); }
@@ -265,32 +201,28 @@
 
   .badge {
     display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px;
-    border-radius: 6px; font-weight: 700; font-size: 0.78rem; border: 1px solid transparent;
-    cursor: pointer; transition: transform 0.12s, border-color 0.12s, filter 0.12s;
+    border-radius: 6px; font-weight: 700; font-size: 0.78rem; border: 1px solid transparent; cursor: pointer;
   }
-  .badge:hover { transform: scale(1.06); filter: brightness(1.15); border-color: currentColor; }
+  .badge:hover { transform: scale(1.05); filter: brightness(1.15); border-color: currentColor; }
   .badge-info { font-size: 0.68rem; opacity: 0.78; font-weight: 600; }
-  .b-high { background: rgba(52, 211, 105, 0.15); color: var(--green); border-color: rgba(52, 211, 105, 0.35); }
-  .b-mid { background: rgba(245, 166, 35, 0.15); color: var(--amber); border-color: rgba(245, 166, 35, 0.35); }
-  .b-low { background: rgba(229, 72, 77, 0.15); color: var(--red); border-color: rgba(229, 72, 77, 0.35); }
-  .b-neutral { background: rgba(152, 147, 134, 0.14); color: var(--muted); border-color: rgba(152, 147, 134, 0.3); }
+  .b-high { background: rgba(52,211,105,0.15); color: var(--green); border-color: rgba(52,211,105,0.35); }
+  .b-mid { background: rgba(245,166,35,0.15); color: var(--amber); border-color: rgba(245,166,35,0.35); }
+  .b-low { background: rgba(229,72,77,0.15); color: var(--red); border-color: rgba(229,72,77,0.35); }
+  .b-neutral { background: rgba(152,147,134,0.14); color: var(--muted); border-color: rgba(152,147,134,0.3); cursor: default; }
 
   .flag {
     display: inline-block; font-size: 0.65rem; padding: 1px 5px; border-radius: 4px;
-    background: rgba(229, 72, 77, 0.2); border: 1px solid rgba(229, 72, 77, 0.35);
+    background: rgba(229,72,77,0.2); border: 1px solid rgba(229,72,77,0.35);
     color: #fca5a5; margin-left: 5px; vertical-align: middle; font-weight: 600;
   }
-  .flag-good {
-    background: rgba(52, 211, 105, 0.14); border-color: rgba(52, 211, 105, 0.35); color: #86efac;
-  }
+  .flag-good { background: rgba(52,211,105,0.14); border-color: rgba(52,211,105,0.35); color: #86efac; }
   .item-cell { display: flex; align-items: center; gap: 10px; min-width: 185px; }
   .item-name-wrap { display: flex; flex-direction: column; min-width: 0; }
   .item-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-weight: 600; }
   .item-cat { font-size: 0.72rem; color: var(--muted); }
   .item-icon {
-    width: 30px; height: 30px; border-radius: 5px; object-fit: cover;
-    background: #07090e; flex-shrink: 0; border: 2px solid #5c5c5c;
-    box-shadow: inset 0 0 6px rgba(0,0,0,0.85), 0 1px 4px rgba(0,0,0,0.7);
+    width: 30px; height: 30px; border-radius: 5px; object-fit: cover; background: #07090e;
+    flex-shrink: 0; border: 2px solid #5c5c5c; box-shadow: inset 0 0 6px rgba(0,0,0,0.85), 0 1px 4px rgba(0,0,0,0.7);
   }
   .item-icon-lg { width: 46px; height: 46px; border-radius: 7px; }
   .item-icon-fallback {
@@ -299,183 +231,116 @@
     background: radial-gradient(circle, #1e273d, #0a0d15);
   }
   .qb-POOR { border-color: #9d9d9d; } .qb-COMMON { border-color: #d6d3cb; }
-  .qb-UNCOMMON { border-color: #1eff00; box-shadow: 0 0 8px rgba(30,255,0,0.22); }
-  .qb-RARE { border-color: #0070dd; box-shadow: 0 0 8px rgba(0,112,221,0.3); }
-  .qb-EPIC { border-color: #a335ee; box-shadow: 0 0 9px rgba(163,53,238,0.35); }
-  .qb-LEGENDARY { border-color: #ff8000; box-shadow: 0 0 10px rgba(255,128,0,0.4); }
+  .qb-UNCOMMON { border-color: #1eff00; } .qb-RARE { border-color: #0070dd; }
+  .qb-EPIC { border-color: #a335ee; } .qb-LEGENDARY { border-color: #ff8000; }
+  .q-POOR { color: #9d9d9d; } .q-COMMON { color: #ffffff; } .q-UNCOMMON { color: #1eff00; }
+  .q-RARE { color: #3b9eff; } .q-EPIC { color: #c06eff; } .q-LEGENDARY { color: #ff8000; }
 
-  /* Vollständiger Markt-Browser */
   .market-loader {
     padding: 34px 20px; text-align: center;
-    background: radial-gradient(circle at 50% 0%, rgba(35, 71, 133, 0.16), transparent 70%);
+    background: radial-gradient(circle at 50% 0%, rgba(35,71,133,0.16), transparent 70%);
   }
   .market-loader h3 { margin: 0 0 8px 0; color: var(--gold); font-size: 1.15rem; }
-  .market-loader p { margin: 0 auto 16px; max-width: 560px; font-size: 0.86rem; color: var(--muted); }
+  .market-loader p { margin: 0 auto 16px; max-width: 580px; font-size: 0.86rem; color: var(--muted); }
   .market-status-pill {
-    display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
-    background: rgba(52, 211, 105, 0.12); border: 1px solid rgba(52, 211, 105, 0.35);
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+    background: rgba(52,211,105,0.12); border: 1px solid rgba(52,211,105,0.35);
     color: #86efac; font-size: 0.75rem; font-weight: 600;
   }
 
-  /* Detailbereich */
   .detail-wrap { padding: 18px 20px; }
   .detail-top {
     display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
     gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
   }
   .detail-head { display: flex; align-items: center; gap: 13px; }
-  .detail-head h2 { margin: 0; font-size: 1.24rem; }
+  .detail-head h2 { margin: 0; font-size: 1.22rem; }
   .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .reject-box {
     margin-bottom: 14px; padding: 10px 14px; border-radius: 8px;
-    background: rgba(245, 166, 35, 0.1); border: 1px solid rgba(245, 166, 35, 0.4);
+    background: rgba(245,166,35,0.1); border: 1px solid rgba(245,166,35,0.4);
     color: #f9d98b; font-size: 0.83rem;
   }
   .detail-box {
     background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px;
-    padding: 15px; box-shadow: inset 0 1px 0 rgba(255, 215, 110, 0.06);
+    padding: 15px; box-shadow: inset 0 1px 0 rgba(255,215,110,0.06);
   }
   .box-chart-wide { margin-bottom: 16px; }
-  .chart-header {
-    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-    gap: 10px; margin-bottom: 10px;
-  }
-  .range-group {
-    display: inline-flex; background: var(--panel-inset); border: 1px solid var(--border);
-    border-radius: 7px; padding: 2px; gap: 2px;
-  }
-  .range-btn {
-    background: transparent; color: var(--muted); border: none; padding: 5px 12px;
-    border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer;
-    transition: all 0.12s;
-  }
+  .chart-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .range-group { display: inline-flex; background: var(--inset); border: 1px solid var(--border); border-radius: 7px; padding: 2px; gap: 2px; }
+  .range-btn { background: transparent; color: var(--muted); border: none; padding: 5px 12px; border-radius: 5px; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
   .range-btn:hover { color: var(--text); }
-  .range-btn.active { background: rgba(200, 155, 60, 0.22); color: var(--gold); }
-  .detail-bottom-grid {
-    display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px; align-items: start;
-  }
-  .sec-title {
-    font-size: 0.74rem; color: var(--gold-soft); text-transform: uppercase;
-    letter-spacing: 0.5px; margin: 0 0 10px 0; font-weight: 700;
-  }
+  .range-btn.active { background: rgba(200,155,60,0.22); color: var(--gold); }
+  .detail-bottom-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px; align-items: start; }
+  .sec-title { font-size: 0.74rem; color: var(--gold-soft); text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 10px 0; font-weight: 700; }
   .action-row { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0; font-size: 0.87rem; }
   .action-row.sep { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 8px; }
 
-  .chart-box {
-    position: relative; background: var(--panel-inset); border: 1px solid var(--border);
-    border-radius: 8px; padding: 12px 14px; user-select: none;
-  }
-  .chart-legend {
-    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
-    font-size: 0.76rem; color: var(--muted); margin-bottom: 8px;
-  }
+  .chart-box { position: relative; background: var(--inset); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; user-select: none; }
+  .chart-legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 0.76rem; color: var(--muted); margin-bottom: 8px; }
   .chart-legend-items { display: flex; flex-wrap: wrap; gap: 14px; }
-  .leg-dot {
-    display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px;
-    vertical-align: middle;
-  }
+  .leg-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
   .chart-tooltip {
     position: absolute; top: 42px; pointer-events: none; display: none;
-    background: rgba(11, 14, 22, 0.97); border: 1px solid var(--border-bright);
+    background: rgba(11,14,22,0.97); border: 1px solid var(--border-bright);
     border-radius: 8px; padding: 9px 12px; font-size: 0.78rem; min-width: 195px;
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7); z-index: 10;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.7); z-index: 10;
   }
   .ct-time { font-weight: 700; color: var(--gold); margin-bottom: 5px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
   .ct-row { display: flex; justify-content: space-between; gap: 14px; margin: 3px 0; }
 
   .hm { display: grid; grid-template-columns: 34px repeat(6, 1fr); gap: 4px; font-size: 0.74rem; }
-  .hm-cell {
-    padding: 7px 3px; text-align: center; border-radius: 4px; background: var(--panel-inset);
-    color: var(--text); border: 1px solid rgba(255,255,255,0.04); font-variant-numeric: tabular-nums;
-  }
+  .hm-cell { padding: 7px 3px; text-align: center; border-radius: 4px; background: var(--inset); color: var(--text); border: 1px solid rgba(255,255,255,0.04); font-variant-numeric: tabular-nums; }
   .hm-head { color: var(--muted); text-align: center; padding: 3px 1px; font-size: 0.7rem; }
 
-  /* Score-Modal */
   .modal-backdrop {
-    position: fixed; inset: 0; background: rgba(4, 6, 10, 0.82);
-    backdrop-filter: blur(3px); display: none; align-items: center; justify-content: center;
-    padding: 16px; z-index: 100;
+    position: fixed; inset: 0; background: rgba(4,6,10,0.82); backdrop-filter: blur(3px);
+    display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
   }
   .modal-backdrop.open { display: flex; }
   .modal {
     background: var(--panel); border: 1px solid var(--border-bright); border-radius: 12px;
-    width: 100%; max-width: 690px; max-height: 90vh; overflow-y: auto;
-    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.8);
+    width: 100%; max-width: 690px; max-height: 90vh; overflow-y: auto; box-shadow: 0 22px 60px rgba(0,0,0,0.8);
   }
   .modal-head {
     display: flex; justify-content: space-between; align-items: center; gap: 12px;
     padding: 15px 18px; border-bottom: 1px solid var(--border-gold);
-    background: linear-gradient(180deg, #1d2539 0%, #131826 100%);
-    position: sticky; top: 0; z-index: 2;
+    background: linear-gradient(180deg, #1d2539 0%, #131826 100%); position: sticky; top: 0; z-index: 2;
   }
   .modal-head h3 { margin: 0; font-size: 1.05rem; }
   .modal-close {
-    background: var(--panel-inset); color: var(--gold-soft); border: 1px solid var(--border-gold);
+    background: var(--inset); color: var(--gold-soft); border: 1px solid var(--border-gold);
     width: 32px; height: 32px; border-radius: 6px; cursor: pointer; font-size: 1.1rem; line-height: 1;
   }
   .modal-close:hover { color: var(--gold); border-color: var(--gold); }
   .modal-body { padding: 16px 18px 20px; font-size: 0.86rem; }
-  .m-note {
-    background: rgba(88, 180, 255, 0.09); border: 1px solid rgba(88, 180, 255, 0.3);
-    color: #bae6fd; padding: 9px 12px; border-radius: 8px; font-size: 0.8rem; margin-bottom: 14px;
-  }
-  .m-strat-bar {
-    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
-    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
-    padding: 8px 12px; margin-bottom: 12px; font-size: 0.8rem;
-  }
+  .m-note { background: rgba(88,180,255,0.09); border: 1px solid rgba(88,180,255,0.3); color: #bae6fd; padding: 9px 12px; border-radius: 8px; font-size: 0.8rem; margin-bottom: 14px; }
+  .m-strat-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 0.8rem; }
   .factor-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
-  .factor {
-    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
-    padding: 10px 12px;
-  }
+  .factor { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
   .factor-top { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
   .factor-pts { color: var(--green); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .factor-bar { height: 6px; background: var(--panel-inset); border-radius: 999px; overflow: hidden; margin: 6px 0; }
+  .factor-bar { height: 6px; background: var(--inset); border-radius: 999px; overflow: hidden; margin: 6px 0; }
   .factor-fill { height: 100%; background: linear-gradient(90deg, #c89b3c, #34d369); border-radius: 999px; }
   .factor-math { font-size: 0.77rem; color: var(--muted); }
-  .pen-row {
-    display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
-    padding: 8px 10px; background: rgba(229, 72, 77, 0.11); border: 1px solid rgba(229, 72, 77, 0.3);
-    border-radius: 8px; margin-bottom: 7px; font-size: 0.82rem;
-  }
-  .m-summary {
-    background: var(--panel-inset); border: 1px solid var(--border); border-radius: 9px;
-    padding: 12px 14px; margin-top: 14px;
-  }
+  .pen-row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 8px 10px; background: rgba(229,72,77,0.11); border: 1px solid rgba(229,72,77,0.3); border-radius: 8px; margin-bottom: 7px; font-size: 0.82rem; }
+  .m-summary { background: var(--inset); border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px; margin-top: 14px; }
   .m-sum-row { display: flex; justify-content: space-between; margin: 4px 0; }
-  .m-sum-total {
-    border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px;
-    font-size: 1rem; font-weight: 700;
-  }
+  .m-sum-total { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 8px; font-size: 1rem; font-weight: 700; }
 
-  .q-POOR { color: #9d9d9d; } .q-COMMON { color: #ffffff; } .q-UNCOMMON { color: #1eff00; }
-  .q-RARE { color: #3b9eff; } .q-EPIC { color: #c06eff; } .q-LEGENDARY { color: #ff8000; }
-  .hidden { display: none !important; }
-
-  @media (max-width: 960px) {
-    .detail-bottom-grid { grid-template-columns: 1fr; }
-  }
+  @media (max-width: 960px) { .detail-bottom-grid { grid-template-columns: 1fr; } }
   @media (max-width: 900px) {
     .wrap { padding: 12px 12px 28px; }
     .table-wrap { max-height: 55vh; }
     thead { display: none; }
     table, tbody { display: block; width: 100%; }
-    tbody tr {
-      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 8px 10px; padding: 12px; border-bottom: 1px solid var(--border);
-    }
-    tbody td {
-      display: block; padding: 0; border: none; text-align: left !important; white-space: normal;
-    }
+    tbody tr { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 10px; padding: 12px; border-bottom: 1px solid var(--border); }
+    tbody td { display: block; padding: 0; border: none; text-align: left !important; white-space: normal; }
     td.col-score { grid-column: span 1; align-self: center; }
     td.col-item { grid-column: span 5; align-self: center; }
     .item-cell { min-width: 0; }
     td.col-metric { grid-column: span 2; }
-    td.col-metric::before {
-      content: attr(data-label); display: block; font-size: 0.65rem;
-      color: var(--gold-soft); text-transform: uppercase; margin-bottom: 2px;
-    }
+    td.col-metric::before { content: attr(data-label); display: block; font-size: 0.65rem; color: var(--gold-soft); text-transform: uppercase; margin-bottom: 2px; }
   }
 </style>
 </head>
@@ -504,7 +369,6 @@
     <div class="kpi"><div class="lbl">Historie & Marktabdeckung</div><div class="val" id="kHistory">-</div></div>
   </div>
 
-  <!-- Haupt-Navigation: Empfehlungen vs. Gesamter Markt -->
   <div class="nav-tabs" role="tablist">
     <button type="button" class="nav-tab font-wow active" id="tabBtnFlips" onclick="switchTab('flips')">
       Flip-Empfehlungen <span class="tab-count" id="tabCountFlips">-</span>
@@ -518,14 +382,8 @@
   <div id="viewFlips">
     <div class="panel-frame strategy-card">
       <div class="strategy-top">
-        <div class="preset-group" id="presetBar">
-          <span class="preset-label">Strategie</span>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center">
-          <button type="button" class="btn btn-sm" id="toggleTuningBtn" onclick="toggleTuningDrawer()">
-            Score-Logik anpassen ▾
-          </button>
-        </div>
+        <div class="preset-group" id="presetBar"><span class="preset-label">Strategie</span></div>
+        <button type="button" class="btn btn-sm" id="toggleTuningBtn" onclick="toggleTuningDrawer()">Score-Logik anpassen ▾</button>
       </div>
       <div class="strategy-desc">
         <span id="presetDesc"></span>
@@ -539,380 +397,33 @@
         </div>
         <div class="slider-grid">
           <div class="slider-item">
-            <div class="slider-head">
-              <span>Netto-ROI (%)</span>
-              <span class="slider-val" id="lblWRoi">25 Pkt</span>
-            </div>
+            <div class="slider-head"><span>Netto-ROI (%)</span><span class="slider-val" id="lblWRoi">25 Pkt</span></div>
             <input type="range" id="slWRoi" min="0" max="50" step="1" oninput="onSliderChange()" />
             <div class="slider-sub">Prozentuale Rendite nach AH-Gebühr und Relist-Deposit</div>
           </div>
           <div class="slider-item">
-            <div class="slider-head">
-              <span>Tägliche Flip-Rate</span>
-              <span class="slider-val" id="lblWFlip">25 Pkt</span>
-            </div>
+            <div class="slider-head"><span>Tägliche Flip-Rate</span><span class="slider-val" id="lblWFlip">25 Pkt</span></div>
             <input type="range" id="slWFlip" min="0" max="50" step="1" oninput="onSliderChange()" />
             <div class="slider-sub">Wie schnell der Bestand im Auktionshaus täglich umschlägt</div>
           </div>
           <div class="slider-item">
-            <div class="slider-head">
-              <span>Fair-Value-Rabatt (%)</span>
-              <span class="slider-val" id="lblWDiscount">20 Pkt</span>
-            </div>
+            <div class="slider-head"><span>Fair-Value-Rabatt (%)</span><span class="slider-val" id="lblWDiscount">20 Pkt</span></div>
             <input type="range" id="slWDiscount" min="0" max="50" step="1" oninput="onSliderChange()" />
-            <div class="slider-sub">Preisabstand des aktuellen Einstiegs zum historischen Niveau</div>
+            <div class="slider-sub">Abstand des aktuellen Einstiegs zum historischen Preisniveau</div>
           </div>
           <div class="slider-item">
-            <div class="slider-head">
-              <span>Tagesvolumen</span>
-              <span class="slider-val" id="lblWVolume">15 Pkt</span>
-            </div>
+            <div class="slider-head"><span>Tagesvolumen</span><span class="slider-val" id="lblWVolume">15 Pkt</span></div>
             <input type="range" id="slWVolume" min="0" max="50" step="1" oninput="onSliderChange()" />
             <div class="slider-sub">Geschätzte verkaufte Stückzahl pro Tag</div>
           </div>
           <div class="slider-item">
-            <div class="slider-head">
-              <span>Gesamtgewinn (Gold)</span>
-              <span class="slider-val" id="lblWProfit">15 Pkt</span>
-            </div>
+            <div class="slider-head"><span>Gesamtgewinn (Gold)</span><span class="slider-val" id="lblWProfit">15 Pkt</span></div>
             <input type="range" id="slWProfit" min="0" max="50" step="1" oninput="onSliderChange()" />
             <div class="slider-sub">Absoluter Netto-Gewinn pro empfohlenem Einkaufspaket</div>
           </div>
         </div>
 
-        <div class="tuning-section-title">
-          <span>Kapital-Limit, Skalierung & Risikofilter</span>
-        </div>
+        <div class="tuning-section-title"><span>Kapital-Limit, Skalierung & Risikofilter</span></div>
         <div class="slider-grid" style="margin-bottom:0">
           <div class="slider-item">
-            <div class="slider-head">
-              <span>Max. Einsatz pro Position</span>
-              <span class="slider-val" id="lblMaxInvest">150g</span>
-            </div>
-            <input type="range" id="slMaxInvest" min="25" max="525" step="25" oninput="onSliderChange()" />
-            <div class="slider-sub">Begrenzt Kaufmenge und Einzelpreis pro Trade gegen Klumpenrisiko (525 = Unbegrenzt)</div>
-          </div>
-          <div class="slider-item">
-            <div class="slider-head">
-              <span>Gold-Skala (Halbwert)</span>
-              <span class="slider-val" id="lblHalfGold">3,0g</span>
-            </div>
-            <input type="range" id="slHalfGold" min="0.5" max="25" step="0.5" oninput="onSliderChange()" />
-            <div class="slider-sub">Ab diesem Gesamtgewinn pro Flip gibt es 50 % der Gewinn-Punkte</div>
-          </div>
-          <div class="slider-item">
-            <div class="slider-head">
-              <span>Risiko-Strenge (Warn-Flags)</span>
-              <span class="slider-val" id="lblPenaltyMult">100 %</span>
-            </div>
-            <input type="range" id="slPenaltyMult" min="50" max="150" step="10" oninput="onSliderChange()" />
-            <div class="slider-sub">Steuert die Höhe der Punktabzüge bei Risiken wie SELL_WALL, DOWNTREND oder BAIT</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="panel-frame filters">
-      <div class="fgroup">
-        <label>Item suchen</label>
-        <input type="text" id="fSearch" placeholder="z.B. Lotus, Erz, ID..." oninput="render()" />
-      </div>
-      <div class="fgroup">
-        <label>Kategorie</label>
-        <select id="fClass" onchange="render()">
-          <option value="">Alle Kategorien</option>
-          <option value="__CONSUMABLES_CRAFT__">Verbrauchsgüter & Handwerk</option>
-        </select>
-      </div>
-      <div class="fgroup">
-        <label>Min. Score</label>
-        <input type="number" id="fScore" value="25" min="0" max="100" style="width:80px" oninput="render()" />
-      </div>
-      <div class="fgroup">
-        <label>Min. Gewinn (Gold)</label>
-        <input type="number" id="fMinProfit" placeholder="0" min="0" step="0.5" style="width:96px" oninput="render()" />
-      </div>
-      <div class="fgroup">
-        <label>Min. Flip-Rate %/Tag</label>
-        <input type="number" id="fFlip" value="0" min="0" max="100" style="width:98px" oninput="render()" />
-      </div>
-      <div class="fgroup">
-        <label>Max. Einkauf/Stk (g)</label>
-        <input type="number" id="fMaxGold" placeholder="alle" min="0" step="0.5" style="width:98px" oninput="render()" />
-      </div>
-      <div class="fgroup">
-        <label>Sortierung</label>
-        <select id="fSort" onchange="render()">
-          <option value="score">Flip-Score (hoch → niedrig)</option>
-          <option value="total_profit">Gesamtgewinn pro Flip</option>
-          <option value="net_profit">Netto-Gewinn / Stk</option>
-          <option value="net_roi_pct">Netto-ROI %</option>
-          <option value="flip_rate_pct">Flip-Rate %/Tag</option>
-          <option value="daily_sold_est">Verkäufe / Tag</option>
-        </select>
-      </div>
-      <label class="fcheck">
-        <input type="checkbox" id="fHideBait" checked onchange="render()" />
-        BAIT ausblenden
-      </label>
-      <label class="fcheck">
-        <input type="checkbox" id="fSafeOnly" onchange="render()" />
-        Ohne Warn-Flags
-      </label>
-    </div>
-
-    <div class="card list-card">
-      <div class="list-bar">
-        <span>Zeile anklicken für 14-Tage-Verlauf & Kaufplan. Auf den <strong>Score</strong> klicken für die genaue Formel.</span>
-        <a href="#detailSection" style="color:var(--gold);text-decoration:none;font-weight:600">Zu den Item-Details ↓</a>
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Score</th>
-              <th>Item</th>
-              <th class="num">Kauf jetzt</th>
-              <th class="num">Ziel-VK</th>
-              <th class="num">Netto / Stk (Gesamt)</th>
-              <th class="num">ROI</th>
-              <th class="num">Flip / Tag</th>
-              <th>Kauf- / VK-Fenster</th>
-            </tr>
-          </thead>
-          <tbody id="tbody"></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- TAB 2: KOMPLETTER MARKT (ALLE AH-ITEMS PER LIVE-DB) -->
-  <div id="viewMarket" class="hidden">
-    <div id="marketInitCard" class="card list-card market-loader">
-      <h3 class="font-wow">Gesamtes Auktionshaus durchsuchen</h3>
-      <p>
-        Hier lädst du die komplette 14-Tage-Datenbank (<code>wow_forever.db.gz</code>) direkt in deinen Browser.
-        Danach kannst du nach <strong>jedem einzelnen gelisteten Item</strong> suchen – auch außerhalb der Top-Empfehlungen – und sofort Preisverlauf, Heatmap und Kaufbewertung einsehen.
-      </p>
-      <button type="button" class="btn btn-wow" id="loadMarketBtn" onclick="initFullMarketDb()">
-        Komplette AH-Datenbank jetzt laden
-      </button>
-      <div class="sub" id="marketLoadStatus" style="margin-top:10px"></div>
-    </div>
-
-    <div id="marketReadyWrap" class="hidden">
-      <div class="panel-frame filters">
-        <div class="fgroup" style="flex:1;min-width:220px">
-          <label>Beliebiges Item suchen (Name oder Item-ID)</label>
-          <input type="text" id="mSearch" placeholder="z.B. Schwarzer Lotus, Arkanitbarren, 13468..." oninput="renderMarketTable()" />
-        </div>
-        <div class="fgroup">
-          <label>Kategorie</label>
-          <select id="mClass" onchange="renderMarketTable()">
-            <option value="">Alle Kategorien</option>
-            <option value="__CONSUMABLES_CRAFT__">Verbrauchsgüter & Handwerk</option>
-          </select>
-        </div>
-        <div class="fgroup">
-          <label>Sortierung</label>
-          <select id="mSort" onchange="renderMarketTable()">
-            <option value="listing_count">Meiste Angebote</option>
-            <option value="total_qty">Höchster Bestand</option>
-            <option value="min_unit_asc">Preis (günstig → teuer)</option>
-            <option value="min_unit_desc">Preis (teuer → günstig)</option>
-            <option value="name">Name (A → Z)</option>
-          </select>
-        </div>
-        <div style="display:flex;align-items:center;padding-bottom:4px">
-          <span class="market-status-pill" id="marketMetaPill">Geladen</span>
-        </div>
-      </div>
-
-      <div class="card list-card">
-        <div class="list-bar">
-          <span id="marketListInfo">Wähle ein beliebiges Item für die vollständige 14-Tage-Analyse darunter.</span>
-          <a href="#detailSection" style="color:var(--gold);text-decoration:none;font-weight:600">Zur Item-Analyse ↓</a>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Item</th>
-                <th class="num">Min-Preis</th>
-                <th class="num">P10 / Markt</th>
-                <th class="num">Median</th>
-                <th class="num">Bestand</th>
-                <th class="num">Angebote</th>
-              </tr>
-            </thead>
-            <tbody id="marketTbody"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- VOLLBREITER DETAILBEREICH (FÜR BEIDE TABS) -->
-  <div class="card detail-wrap" id="detailSection">
-    <div class="sub">Wähle oben ein Item für den 14-Tage-Preisverlauf, Item-Daten und Timing-Heatmap.</div>
-  </div>
-</div>
-
-<!-- SCORE-BERECHNUNGS-MODAL -->
-<div class="modal-backdrop" id="scoreModalBackdrop" onclick="closeScoreModal(event)">
-  <div class="modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
-    <div class="modal-head">
-      <h3 class="font-wow" id="scoreModalTitle">Score-Berechnung</h3>
-      <button class="modal-close" onclick="closeScoreModal()" aria-label="Schließen">&times;</button>
-    </div>
-    <div class="modal-body" id="scoreModalBody"></div>
-  </div>
-</div>
-
-<script>
-const STORAGE_KEY = 'wow_forever_flipper_cfg_v3';
-const AH_CUT = 0.05;
-const WEEKDAYS_DE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-
-const PRESETS = {
-  balanced: {
-    label: 'Ausgewogen (C)',
-    desc: 'Kalibrierte Strategie mit 150g Positionslimit, Einstiegsband-Disziplin und Fokus auf Rendite sowie Umschlag.',
-    weights: { roi: 25, flip: 25, discount: 20, volume: 15, profit: 15 },
-    halfGold: 3.0,
-    penaltyMult: 1.0,
-    maxInvest: 150,
-    filters: { cat: '', minScore: '25', minProfit: '', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
-  },
-  low_budget: {
-    label: 'Kleines Budget',
-    desc: 'Günstige Flips bis 5g Stückpreis (max. 25g pro Position) mit starkem Fokus auf ROI und schnellen Verkauf.',
-    weights: { roi: 35, flip: 30, discount: 20, volume: 10, profit: 5 },
-    halfGold: 0.5,
-    penaltyMult: 1.0,
-    maxInvest: 25,
-    filters: { cat: '', minScore: '20', minProfit: '', minFlip: '10', maxGold: '5', hideBait: true, safeOnly: false }
-  },
-  fast_flip: {
-    label: 'Hoher Umschlag',
-    desc: 'Schnell drehende Items mit hoher Liquidität und täglicher Flip-Rate ab 20 %, damit Kapital kaum feststeckt.',
-    weights: { roi: 15, flip: 40, discount: 10, volume: 25, profit: 10 },
-    halfGold: 2.0,
-    penaltyMult: 1.1,
-    maxInvest: 150,
-    filters: { cat: '', minScore: '20', minProfit: '', minFlip: '20', maxGold: '', hideBait: true, safeOnly: false }
-  },
-  consumables: {
-    label: 'Verbrauch & Handwerk',
-    desc: 'Tränke, Bufffood, Kräuter, Erze, Stoffe und Reagenzien mit solidem Tagesabsatz und realistischem Umschlag.',
-    weights: { roi: 20, flip: 30, discount: 10, volume: 20, profit: 20 },
-    halfGold: 2.5,
-    penaltyMult: 1.0,
-    maxInvest: 150,
-    filters: { cat: '__CONSUMABLES_CRAFT__', minScore: '15', minProfit: '', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
-  },
-  high_profit: {
-    label: 'Große Margen',
-    desc: 'Höherer maximaler Einsatz (500g) mit Fokus auf großen absoluten Goldgewinn und starken Rabatt.',
-    weights: { roi: 20, flip: 10, discount: 25, volume: 5, profit: 40 },
-    halfGold: 12.0,
-    penaltyMult: 1.0,
-    maxInvest: 500,
-    filters: { cat: '', minScore: '20', minProfit: '1', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
-  }
-};
-
-const FLAG_INFO = {
-  SELL_WALL: { pts: 12, desc: 'Aktueller Bestand ist mehr als doppelt so hoch wie der Durchschnitt (bei mindestens 20 Stück).' },
-  HIGH_DEPOSIT: { pts: 15, desc: 'Geschätzte Relist-Gebühren betragen mehr als 25 % des Netto-Gewinns.' },
-  LOW_LIQ: { pts: 10, desc: 'Weniger als 5 geschätzte Verkäufe pro Tag.' },
-  DOWNTREND: { pts: 18, desc: 'Der 48h-Median liegt mehr als 15 % unter dem älteren Niveau (Fair Value und Ziel-VK wurden begrenzt).' },
-  NO_REBOUND: { pts: 12, desc: 'Das Zielpreis-Niveau wurde in den letzten 72h nicht in mindestens zwei getrennten 4h-Blöcken erreicht.' },
-  BAIT: { pts: 20, desc: 'Einzelnes Tiefstangebot lag >35 % unter P10 (erhöhtes Risiko für Kursrutsch oder Manipulation).' },
-  SUFFIX_GEAR: { pts: 25, desc: 'Ausrüstung mit Zufalls-Suffixen oder Bonus-IDs (Preise verschiedener Varianten liegen unter derselben Item-ID).' }
-};
-
-let DATA = null;
-let SELECTED_ID = null;
-let ACTIVE_TAB = 'flips';
-
-// Live-SQLite-Zustand fuer den kompletten Markt
-let MARKET_DB = null;
-let MARKET_LOADING = false;
-let MARKET_ITEMS = [];
-let MARKET_SNAPS_CTX = null;
-let SELECTED_MARKET_ID = null;
-let SELECTED_MARKET_DETAIL = null;
-
-let CONFIG = {
-  presetId: 'balanced',
-  weights: { ...PRESETS.balanced.weights },
-  halfGold: PRESETS.balanced.halfGold,
-  penaltyMult: PRESETS.balanced.penaltyMult,
-  maxInvest: PRESETS.balanced.maxInvest,
-  chartDays: 14
-};
-
-function esc(str) {
-  return String(str ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-}
-
-function fmtNum(n, dec = 1) {
-  return Number(n).toFixed(dec).replace('.', ',');
-}
-
-function fmtGoldHtml(copper) {
-  const neg = copper < 0 ? '-' : '';
-  const abs = Math.round(Math.abs(copper));
-  const g = Math.floor(abs / 10000);
-  const s = Math.floor((abs % 10000) / 100);
-  const c = abs % 100;
-  let out = neg;
-  if (g > 0) out += `<span class="coin"><span class="g">${g}</span><i class="coin-dot coin-g"></i></span>`;
-  if (g > 0 || s > 0) out += `<span class="coin"><span class="s">${String(s).padStart(g > 0 ? 2 : 1, '0')}</span><i class="coin-dot coin-s"></i></span>`;
-  out += `<span class="coin"><span class="c">${String(c).padStart((g > 0 || s > 0) ? 2 : 1, '0')}</span><i class="coin-dot coin-c"></i></span>`;
-  return out;
-}
-
-function fmtGoldPlain(copper) {
-  const abs = Math.round(Math.abs(copper));
-  const g = Math.floor(abs / 10000);
-  const s = Math.floor((abs % 10000) / 100);
-  const c = abs % 100;
-  return `${copper < 0 ? '-' : ''}${g}g ${s}s ${c}c`;
-}
-
-function fmtGoldAxis(copper) {
-  const abs = Math.max(0, Math.round(copper));
-  if (abs >= 1000000) return `${(abs / 10000).toFixed(0)}g`;
-  if (abs >= 10000) return `${(abs / 10000).toFixed(1).replace('.', ',')}g`;
-  if (abs >= 100) return `${Math.round(abs / 100)}s`;
-  return `${abs}c`;
-}
-
-function fmtShortDate(ts) {
-  const d = new Date(ts * 1000);
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mi = String(d.getMinutes()).padStart(2, '0');
-  return `${dd}.${mm}. ${hh}:${mi}`;
-}
-
-function fmtAxisDate(ts, days) {
-  const d = new Date(ts * 1000);
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  return days <= 3 ? `${dd}.${mm}. ${hh}h` : `${dd}.${mm}.`;
-}
-
-window.imgFallback = function(el) {
-  const span = document.createElement('span');
-  span.className = el.className + ' item-icon-fallback';
-  span.textContent = '⚜';
-  el.replaceWith(span);
-};
-
-function iconHtml(item
+            <div class="slider-head"><span>Max. Einsatz pro Position</span><span class="slider-val" id="lblMaxInvest">15
