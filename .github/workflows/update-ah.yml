@@ -52,6 +52,8 @@ jobs:
         run: |
           mkdir -p dist
           cp index.html dist/index.html
+          cp style.css dist/style.css
+          cp app.js dist/app.js
           cp flips_export.json dist/flips_export.json
           gzip -9 -c wow_forever.db > dist/wow_forever.db.gz
           touch dist/.nojekyll
