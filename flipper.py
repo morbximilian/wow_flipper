@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 WoW: Forever Cloud Auto-Flipper (EU / Normal PvE / Allianz -> Ruleset 2, House 111)
-Variante C: Positionslimit, Preisband-Einstieg, kalibrierter Score & Katalog-Backfill.
+- Live-Signale (Variante C): Positionslimit 150g, P30-Einstiegsband, kalibrierter Score
+- Zyklus-Watchlist (Variante B): 7-Tage-Zeitverfall, P20-Mix, min. 2g Paketgewinn
 Keine externen Pakete noetig (Python 3.10+ Standardbibliothek).
 """
 
@@ -25,8 +26,9 @@ HOUSE_ID = 111
 AH_CUT = 0.05
 KEEP_DAYS = 14
 MAX_SALES_GAP_SEC = 7200
-DEFAULT_MAX_INVEST_COPPER = 150 * 10000  # 150g Standard-Positionslimit (Variante C)
-ENTRY_BAND_PCT = 0.30                    # Einstieg im untersten 30%-Band der Historie
+DEFAULT_MAX_INVEST_COPPER = 150 * 10000
+ENTRY_BAND_PCT = 0.30
+MIN_CYCLE_PROFIT_COPPER = 2 * 10000
 DB_PATH = "wow_forever.db"
 EXPORT_JSON_PATH = "flips_export.json"
 
@@ -205,9 +207,7 @@ def fetch_item_icon(base: str, headers: dict, iid: int, media_href: str, hit_ns:
     return "NONE"
 
 
-def _fetch_one_item_meta(
-    base: str, headers: dict, iid: int, existing, need_icon: bool
-) -> tuple:
+def _fetch_one_item_meta(base: str, headers: dict, iid: int, existing, need_icon: bool) -> tuple:
     namespaces = (
         NAMESPACE_STATIC,
         f"static-classic1x-{REGION}",
@@ -249,7 +249,7 @@ def fetch_missing_item_meta(
     token: str,
     priority_ids: list,
     catalog_ids: list,
-    max_priority: int = 100,
+    max_priority: int = 150,
     max_catalog: int = 250,
 ) -> None:
     cur = conn.cursor()
@@ -263,7 +263,6 @@ def fetch_missing_item_meta(
     jobs = []
     seen = set()
 
-    # 1) Top-Flips: vollständige Metadaten inkl. Icon
     for iid in priority_ids:
         if iid in seen:
             continue
@@ -274,7 +273,6 @@ def fetch_missing_item_meta(
             if len(jobs) >= max_priority:
                 break
 
-    # 2) Gesamter AH-Katalog: Namen, Qualität, Kategorie & NPC-Preis nachladen (schnell, ohne Icon-Extra-Call)
     cat_added = 0
     for iid in catalog_ids:
         if iid in seen or iid in existing_map:
@@ -312,7 +310,7 @@ def fetch_missing_item_meta(
             results,
         )
         conn.commit()
-        print(f"[META OK] {len(results)} Items aktualisiert (davon Katalog-Backfill: {cat_added}).")
+        print(f"[META OK] {len(results)} Items aktualisiert (Katalog-Backfill: {cat_added}).")
 
 
 def sync_and_prune(conn: sqlite3.Connection, token: str) -> int:
@@ -410,23 +408,22 @@ def sync_and_prune(conn: sqlite3.Connection, token: str) -> int:
     )
     snap_id = cur.lastrowid
 
-    rows = []
-    for item_id, (min_u, p10_u, p25_u, med_u, bottom_qty) in item_summary.items():
-        rows.append(
-            (
-                snap_id,
-                item_id,
-                min_u,
-                p10_u,
-                p25_u,
-                med_u,
-                per_item_qty[item_id],
-                per_item_count[item_id],
-                est_sold.get(item_id, 0),
-                bottom_qty,
-                per_item_suffix.get(item_id, 0),
-            )
+    rows = [
+        (
+            snap_id,
+            item_id,
+            min_u,
+            p10_u,
+            p25_u,
+            med_u,
+            per_item_qty[item_id],
+            per_item_count[item_id],
+            est_sold.get(item_id, 0),
+            bottom_qty,
+            per_item_suffix.get(item_id, 0),
         )
+        for item_id, (min_u, p10_u, p25_u, med_u, bottom_qty) in item_summary.items()
+    ]
 
     cur.executemany(
         """
@@ -452,12 +449,10 @@ def sync_and_prune(conn: sqlite3.Connection, token: str) -> int:
         cur.execute(f"DELETE FROM snapshots WHERE id IN ({ph})", old_ids)
 
     conn.commit()
-
     if snap_id % 24 == 0:
         conn.execute("VACUUM")
 
-    gap_note = f"delta={delta_sec}s, gap_ok={gap_ok}"
-    print(f"[SYNC OK] Snapshot #{snap_id}: {len(curr_map)} Auktionen, {len(rows)} Items ({gap_note}).")
+    print(f"[SYNC OK] Snapshot #{snap_id}: {len(curr_map)} Auktionen, {len(rows)} Items (delta={delta_sec}s).")
     return snap_id
 
 
@@ -468,9 +463,25 @@ def calc_ref_price(p10_u: int, p25_u: int, listing_cnt: int) -> int:
 
 
 def sat(val: float, k: float) -> float:
-    if val <= 0.0:
-        return 0.0
-    return val / (val + k)
+    return (val / (val + k)) if (val > 0.0 and k > 0.0) else 0.0
+
+
+def calc_daily_sold(h: list, v2_ids: set, v2_hours: float, v1_ids: set, v1_hours: float) -> float:
+    sold_v2 = sum(r[8] for r in h if r[0] in v2_ids)
+    sold_v1 = sum(r[8] for r in h if r[0] in v1_ids)
+    daily_v2 = (sold_v2 / v2_hours) * 24.0 if v2_hours >= 0.5 else None
+    daily_v1_damp = ((sold_v1 / v1_hours) * 24.0 * 0.35) if v1_hours >= 1.0 else None
+
+    if daily_v2 is not None and (v2_hours >= 6.0 or daily_v1_damp is None):
+        return daily_v2
+    if daily_v2 is not None and daily_v1_damp is not None:
+        w = min(1.0, v2_hours / 6.0)
+        return (w * daily_v2) + ((1.0 - w) * daily_v1_damp)
+    return daily_v1_damp or 0.0
+
+
+def eff_buy_row(r: tuple) -> int:
+    return r[3] if (r[2] < r[3] * 0.65 and r[7] >= 4) else r[2]
 
 
 def select_diversified_pool(candidates: list, max_total: int = 240) -> list:
@@ -490,10 +501,8 @@ def select_diversified_pool(candidates: list, max_total: int = 240) -> list:
                 if added >= limit or len(selected) >= max_total:
                     break
 
-    # 1) Ausgewogener Variante-C-Score (mit 150g Positionslimit)
     add_top(sorted(clean, key=lambda x: x["score"], reverse=True), 90)
 
-    # 2) Kleines Budget (Einkauf <= 5g, Fokus auf ROI & Flip-Rate)
     low_budget = [c for c in clean if c["buy_now"] <= 50000]
     low_budget.sort(
         key=lambda c: (
@@ -507,7 +516,6 @@ def select_diversified_pool(candidates: list, max_total: int = 240) -> list:
     )
     add_top(low_budget, 60)
 
-    # 3) Hoher Umschlag / Verbrauchsgüter & Handwerk
     fast_movers = sorted(
         clean,
         key=lambda c: (
@@ -520,23 +528,225 @@ def select_diversified_pool(candidates: list, max_total: int = 240) -> list:
     )
     add_top(fast_movers, 50)
 
-    # 4) Große Margen (höchster potenzieller Gesamtgewinn)
-    high_profit = sorted(
-        clean,
-        key=lambda c: c["net_profit"] * c["base_rec_qty"],
-        reverse=True,
-    )
+    high_profit = sorted(clean, key=lambda c: c["net_profit"] * c["base_rec_qty"], reverse=True)
     add_top(high_profit, 40)
 
     if len(selected) < max_total:
-        add_top(
-            sorted(candidates, key=lambda x: x["score"], reverse=True),
-            max_total - len(selected),
-        )
+        add_top(sorted(candidates, key=lambda x: x["score"], reverse=True), max_total - len(selected))
 
     result = list(selected.values())
     result.sort(key=lambda x: x["score"], reverse=True)
     return result
+
+
+def build_cycle_watchlist(
+    hist_by_item: dict,
+    snap_meta: dict,
+    vendor_map: dict,
+    latest_ts: int,
+    hours_span: float,
+    snaps_in_48h: int,
+    v2_valid_ids: set,
+    v2_hours: float,
+    v1_valid_ids: set,
+    v1_hours: float,
+    max_total: int = 150,
+) -> list:
+    cutoff_48h = latest_ts - 48 * 3600
+    cutoff_72h = latest_ts - 72 * 3600
+    cutoff_7d = latest_ts - 7 * 86400
+    watchlist = []
+
+    for item_id, h_raw in hist_by_item.items():
+        if len(h_raw) < 12:
+            continue
+        h = sorted(h_raw, key=lambda r: snap_meta[r[0]][0])
+        last_ts = snap_meta[h[-1][0]][0]
+        if (latest_ts - last_ts) > 6 * 3600:
+            continue
+
+        avg_qty = statistics.mean(r[6] for r in h)
+        if avg_qty < 4.0:
+            continue
+
+        buys_all = sorted(eff_buy_row(r) for r in h)
+        p20_all = percentile_sorted(buys_all, 0.20)
+        buys_7d = sorted(eff_buy_row(r) for r in h if snap_meta[r[0]][0] >= cutoff_7d)
+        target_buy = int((p20_all + percentile_sorted(buys_7d, 0.20)) / 2) if len(buys_7d) >= 12 else p20_all
+        if target_buy <= 0 or target_buy > DEFAULT_MAX_INVEST_COPPER:
+            continue
+
+        flags = []
+        if any(r[9] == 1 for r in h):
+            flags.append("SUFFIX_GEAR")
+
+        name, vendor_price, quality, item_class, icon_url = vendor_map.get(
+            item_id, (f"Item #{item_id}", 0, "COMMON", "", "")
+        )
+        clean_icon = "" if icon_url == "NONE" else icon_url
+
+        avg_cnt = statistics.mean(r[7] for r in h)
+        ref_label = "P10" if avg_cnt >= 10 else "P25"
+        hist_refs = [calc_ref_price(r[3], r[4], r[7]) for r in h]
+        fair_value = int(statistics.median(hist_refs))
+        if fair_value <= 0:
+            continue
+
+        daily_sold = calc_daily_sold(h, v2_valid_ids, v2_hours, v1_valid_ids, v1_hours)
+        if daily_sold < 1.5:
+            continue
+        daily_turnover = min(1.0, daily_sold / max(1.0, avg_qty))
+        if daily_sold < 5.0:
+            flags.append("LOW_LIQ")
+
+        cur_row = h[-1]
+        cur_qty = cur_row[6]
+        cur_bottom_qty = cur_row[10]
+        if cur_qty > avg_qty * 2.0 and cur_qty >= 20:
+            flags.append("SELL_WALL")
+
+        refs_48h = [calc_ref_price(r[3], r[4], r[7]) for r in h if snap_meta[r[0]][0] >= cutoff_48h]
+        refs_old = [calc_ref_price(r[3], r[4], r[7]) for r in h if snap_meta[r[0]][0] < cutoff_48h]
+        med_48h = int(statistics.median(refs_48h)) if refs_48h else fair_value
+        if hours_span >= 48.0 and snaps_in_48h >= 20 and len(refs_48h) >= 8 and len(refs_old) >= 8:
+            med_old = statistics.median(refs_old)
+            if med_old > 0 and med_48h < med_old * 0.85:
+                flags.append("DOWNTREND")
+                fair_value = min(fair_value, med_48h)
+
+        slot_prices = defaultdict(list)
+        for r in h:
+            _, wd, hr, *_ = snap_meta[r[0]]
+            slot_prices[(wd, (hr // 4) * 4)].append(calc_ref_price(r[3], r[4], r[7]))
+        slot_medians = {k: int(statistics.median(v)) for k, v in slot_prices.items()}
+        if not slot_medians:
+            continue
+        best_buy_key = min(slot_medians, key=slot_medians.get)
+        best_sell_key = max(slot_medians, key=slot_medians.get)
+        target_sell = int(min(fair_value * 1.05, slot_medians[best_sell_key]))
+
+        h_72h = [r for r in h if snap_meta[r[0]][0] >= cutoff_72h]
+        refs_72h_sorted = sorted(calc_ref_price(r[3], r[4], r[7]) for r in h_72h)
+        if len(refs_72h_sorted) >= 4:
+            target_sell = min(target_sell, percentile_sorted(refs_72h_sorted, 0.85))
+        if "DOWNTREND" in flags:
+            target_sell = min(target_sell, int(med_48h * 1.02))
+        if target_sell <= target_buy:
+            continue
+
+        # Abgeschlossene Preiszyklen mit 7-Tage-Halbwertszeit zaehlen
+        state = "WAIT"
+        buy_ts = 0
+        cycles_raw = 0
+        cycles_eff = 0.0
+        recent_cycles = 0
+        timeouts_eff = 0.0
+        for r in h:
+            ts_r = snap_meta[r[0]][0]
+            eb = eff_buy_row(r)
+            if state == "WAIT":
+                if eb <= target_buy * 1.05:
+                    state = "HOLD"
+                    buy_ts = ts_r
+            else:
+                age_d = max(0.0, (latest_ts - ts_r) / 86400.0)
+                w_time = 0.5 ** (age_d / 7.0)
+                if ts_r >= buy_ts + 2 * 3600 and r[2] >= target_sell * 0.95:
+                    cycles_raw += 1
+                    cycles_eff += w_time
+                    if ts_r >= cutoff_7d:
+                        recent_cycles += 1
+                    state = "WAIT"
+                elif ts_r >= buy_ts + 48 * 3600:
+                    timeouts_eff += w_time
+                    state = "WAIT"
+
+        if cycles_raw < 2 or recent_cycles < 1:
+            continue
+
+        expected_relists = min(5.0, max(0.25, (1.0 / max(daily_turnover, 0.05)) - 1.0))
+        est_deposit = int(vendor_price * 0.30 * expected_relists)
+        net_profit = int(target_sell * (1.0 - AH_CUT) - target_buy - est_deposit)
+        if net_profit <= 0:
+            continue
+        if est_deposit > net_profit * 0.25:
+            flags.append("HIGH_DEPOSIT")
+
+        net_roi = (net_profit / target_buy) * 100.0
+        if net_roi < 10.0:
+            continue
+
+        base_rec_qty = max(1, int(min(avg_qty * 0.25, max(1.0, daily_sold * 0.35))))
+        rec_qty = min(base_rec_qty, max(1, DEFAULT_MAX_INVEST_COPPER // target_buy))
+        total_profit_copper = net_profit * rec_qty
+        if total_profit_copper < MIN_CYCLE_PROFIT_COPPER:
+            continue
+
+        total_profit_g = total_profit_copper / 10000.0
+        raw_score = (
+            25.0 * sat(cycles_eff, 2.0)
+            + 25.0 * sat(net_roi, 25.0)
+            + 20.0 * sat(daily_turnover, 0.20)
+            + 15.0 * sat(daily_sold, 12.0)
+            + 15.0 * sat(total_profit_g, 5.0)
+        )
+        penalty = (
+            (15.0 if "HIGH_DEPOSIT" in flags else 0.0)
+            + (10.0 if "LOW_LIQ" in flags else 0.0)
+            + (25.0 if "DOWNTREND" in flags else 0.0)
+            + (25.0 if "SUFFIX_GEAR" in flags else 0.0)
+            + (8.0 * timeouts_eff)
+        )
+        score = max(1.0, min(99.0, raw_score - penalty))
+
+        cur_buy = eff_buy_row(cur_row)
+        dist_pct = ((cur_buy - target_buy) / target_buy) * 100.0
+        history_export = [
+            [snap_meta[r[0]][0], r[2], calc_ref_price(r[3], r[4], r[7]), r[5], r[6]]
+            for r in h
+        ]
+        heatmap = {f"{wd}_{blk}": price for (wd, blk), price in slot_medians.items()}
+
+        watchlist.append(
+            {
+                "mode": "cycle",
+                "item_id": item_id,
+                "name": name,
+                "quality": quality,
+                "item_class": item_class,
+                "icon_url": clean_icon,
+                "ref_label": ref_label,
+                "score": round(score, 1),
+                "cycles_raw": cycles_raw,
+                "cycles_eff": round(cycles_eff, 1),
+                "recent_cycles": recent_cycles,
+                "timeouts_eff": round(timeouts_eff, 1),
+                "target_buy": target_buy,
+                "buy_now": target_buy,
+                "cur_buy": cur_buy,
+                "cur_min": cur_row[2],
+                "dist_pct": round(dist_pct, 1),
+                "fair_value": fair_value,
+                "target_sell": target_sell,
+                "est_deposit": est_deposit,
+                "net_profit": net_profit,
+                "net_roi_pct": round(net_roi, 1),
+                "daily_sold_est": round(daily_sold, 1),
+                "flip_rate_pct": round(daily_turnover * 100.0, 1),
+                "cur_qty": cur_qty,
+                "bottom_qty": cur_bottom_qty,
+                "base_rec_qty": base_rec_qty,
+                "rec_qty": rec_qty,
+                "best_buy_window": f"{WEEKDAYS_DE[best_buy_key[0]]} {best_buy_key[1]:02d}-{best_buy_key[1]+4:02d}h",
+                "best_sell_window": f"{WEEKDAYS_DE[best_sell_key[0]]} {best_sell_key[1]:02d}-{best_sell_key[1]+4:02d}h",
+                "flags": flags,
+                "history": history_export,
+                "heatmap": heatmap,
+            }
+        )
+
+    watchlist.sort(key=lambda x: x["score"], reverse=True)
+    return watchlist[:max_total]
 
 
 def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> None:
@@ -573,11 +783,7 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
     v2_hours = sum(s[7] for s in snaps if s[0] in v2_valid_ids) / 3600.0
     v1_snaps = [s for s in snaps if s[5] < 2]
     v1_valid_ids = {s[0] for s in v1_snaps}
-    v1_hours = (
-        max(1.0, (v1_snaps[0][1] - v1_snaps[-1][1]) / 3600.0)
-        if len(v1_snaps) >= 2
-        else 0.0
-    )
+    v1_hours = max(1.0, (v1_snaps[0][1] - v1_snaps[-1][1]) / 3600.0) if len(v1_snaps) >= 2 else 0.0
 
     all_latest_ids = [
         r[0]
@@ -601,7 +807,7 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         f"""
         SELECT snapshot_id, item_id, min_unit, p10_unit, COALESCE(p25_unit, 0),
                median_unit, total_qty, listing_count, est_sold_since_prev,
-               COALESCE(has_random_suffix, 0)
+               COALESCE(has_random_suffix, 0), COALESCE(bottom_qty, 0)
         FROM item_stats WHERE snapshot_id IN ({placeholders})
         ORDER BY snapshot_id ASC
         """,
@@ -625,20 +831,12 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
     candidates = []
 
     for (
-        item_id,
-        cur_min,
-        cur_p10,
-        cur_p25,
-        cur_med,
-        cur_qty,
-        cur_cnt,
-        cur_bottom_qty,
-        cur_suffix,
+        item_id, cur_min, cur_p10, cur_p25, cur_med,
+        cur_qty, cur_cnt, cur_bottom_qty, cur_suffix,
     ) in latest_rows:
         h = hist_by_item.get(item_id, [])
         if not h:
             continue
-
         h.sort(key=lambda r: snap_meta[r[0]][0])
 
         flags = []
@@ -691,42 +889,22 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
             score = max(1.0, min(65.0, raw_score - penalty))
             candidates.append(
                 {
-                    "item_id": item_id,
-                    "name": name,
-                    "quality": quality,
-                    "item_class": item_class,
-                    "icon_url": clean_icon,
-                    "ref_label": "P25" if cur_p25 > 0 else "P10",
-                    "score": round(score, 1),
-                    "buy_now": buy_price,
-                    "cur_min": cur_min,
-                    "fair_value": ref_now,
-                    "target_sell": target_sell,
-                    "est_deposit": est_deposit,
-                    "net_profit": net_profit,
-                    "net_roi_pct": round(net_roi, 1),
-                    "daily_sold_est": 0.0,
-                    "flip_rate_pct": 0.0,
-                    "cur_qty": cur_qty,
-                    "bottom_qty": cur_bottom_qty,
-                    "base_rec_qty": base_rec_qty,
-                    "rec_qty": rec_qty,
-                    "entry_pct": entry_pct,
-                    "hist_min_p30": hist_min_p30,
-                    "best_buy_window": "Sammelt Daten...",
-                    "best_sell_window": "Sammelt Daten...",
-                    "flags": flags,
-                    "history": history_export,
-                    "heatmap": {},
+                    "mode": "live", "item_id": item_id, "name": name, "quality": quality,
+                    "item_class": item_class, "icon_url": clean_icon,
+                    "ref_label": "P25" if cur_p25 > 0 else "P10", "score": round(score, 1),
+                    "buy_now": buy_price, "cur_min": cur_min, "fair_value": ref_now,
+                    "target_sell": target_sell, "est_deposit": est_deposit,
+                    "net_profit": net_profit, "net_roi_pct": round(net_roi, 1),
+                    "daily_sold_est": 0.0, "flip_rate_pct": 0.0, "cur_qty": cur_qty,
+                    "bottom_qty": cur_bottom_qty, "base_rec_qty": base_rec_qty,
+                    "rec_qty": rec_qty, "entry_pct": entry_pct, "hist_min_p30": hist_min_p30,
+                    "best_buy_window": "Sammelt Daten...", "best_sell_window": "Sammelt Daten...",
+                    "flags": flags, "history": history_export, "heatmap": {},
                 }
             )
             continue
 
-        if len(h) < 2:
-            continue
-
-        # Variante C Einstiegs-Disziplin: Nur kaufen, wenn Preis im untersten 30%-Band liegt
-        if len(h) >= 12 and buy_price > hist_min_p30:
+        if len(h) < 2 or (len(h) >= 12 and buy_price > hist_min_p30):
             continue
 
         avg_cnt = statistics.mean(r[7] for r in h)
@@ -736,22 +914,7 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         if fair_value <= 0:
             continue
 
-        sold_v2 = sum(r[8] for r in h if r[0] in v2_valid_ids)
-        sold_v1 = sum(r[8] for r in h if r[0] in v1_valid_ids)
-
-        daily_v2 = (sold_v2 / v2_hours) * 24.0 if v2_hours >= 0.5 else None
-        daily_v1_damp = ((sold_v1 / v1_hours) * 24.0 * 0.35) if v1_hours >= 1.0 else None
-
-        if daily_v2 is not None and (v2_hours >= 6.0 or daily_v1_damp is None):
-            daily_sold = daily_v2
-        elif daily_v2 is not None and daily_v1_damp is not None:
-            w = min(1.0, v2_hours / 6.0)
-            daily_sold = (w * daily_v2) + ((1.0 - w) * daily_v1_damp)
-        elif daily_v1_damp is not None:
-            daily_sold = daily_v1_damp
-        else:
-            daily_sold = 0.0
-
+        daily_sold = calc_daily_sold(h, v2_valid_ids, v2_hours, v1_valid_ids, v1_hours)
         avg_qty = max(1.0, statistics.mean(r[6] for r in h))
         daily_turnover = min(1.0, daily_sold / avg_qty)
 
@@ -760,67 +923,43 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         if daily_sold < 5.0:
             flags.append("LOW_LIQ")
 
-        refs_recent_48h = [
-            calc_ref_price(r[3], r[4], r[7])
-            for r in h
-            if snap_meta[r[0]][0] >= cutoff_48h
-        ]
-        refs_older = [
-            calc_ref_price(r[3], r[4], r[7])
-            for r in h
-            if snap_meta[r[0]][0] < cutoff_48h
-        ]
-        med_recent_48h = int(statistics.median(refs_recent_48h)) if refs_recent_48h else fair_value
-
-        if (
-            hours_span >= 48.0
-            and snaps_in_48h >= 20
-            and len(refs_recent_48h) >= 8
-            and len(refs_older) >= 8
-        ):
-            med_older = statistics.median(refs_older)
-            if med_older > 0 and med_recent_48h < med_older * 0.85:
+        refs_48h = [calc_ref_price(r[3], r[4], r[7]) for r in h if snap_meta[r[0]][0] >= cutoff_48h]
+        refs_old = [calc_ref_price(r[3], r[4], r[7]) for r in h if snap_meta[r[0]][0] < cutoff_48h]
+        med_48h = int(statistics.median(refs_48h)) if refs_48h else fair_value
+        if hours_span >= 48.0 and snaps_in_48h >= 20 and len(refs_48h) >= 8 and len(refs_old) >= 8:
+            med_old = statistics.median(refs_old)
+            if med_old > 0 and med_48h < med_old * 0.85:
                 flags.append("DOWNTREND")
-                fair_value = min(fair_value, med_recent_48h)
+                fair_value = min(fair_value, med_48h)
 
         slot_prices = defaultdict(list)
         for r in h:
             _, wd, hr, *_ = snap_meta[r[0]]
-            block = (hr // 4) * 4
-            slot_prices[(wd, block)].append(calc_ref_price(r[3], r[4], r[7]))
-
+            slot_prices[(wd, (hr // 4) * 4)].append(calc_ref_price(r[3], r[4], r[7]))
         slot_medians = {k: int(statistics.median(v)) for k, v in slot_prices.items()}
         best_buy_key = min(slot_medians, key=slot_medians.get)
         best_sell_key = max(slot_medians, key=slot_medians.get)
-
         target_sell = int(min(fair_value * 1.05, slot_medians[best_sell_key]))
 
         refs_72h_sorted = sorted(calc_ref_price(r[3], r[4], r[7]) for r in h_72h)
         if len(refs_72h_sorted) >= 4:
-            cap_p85_72h = percentile_sorted(refs_72h_sorted, 0.85)
-            target_sell = min(target_sell, cap_p85_72h)
-
+            target_sell = min(target_sell, percentile_sorted(refs_72h_sorted, 0.85))
         if "DOWNTREND" in flags:
-            target_sell = min(target_sell, int(med_recent_48h * 1.02))
+            target_sell = min(target_sell, int(med_48h * 1.02))
 
         if hours_span >= 24.0 and len(h_72h) >= 6 and target_sell > 0:
-            rebound_threshold = target_sell * 0.95
+            rebound_thr = target_sell * 0.95
             touched_blocks = set()
-            touched_last_48h = False
+            touched_48h = False
             for r in h_72h:
                 ts_r, _, hr_r, *_ = snap_meta[r[0]]
-                ref_r = calc_ref_price(r[3], r[4], r[7])
-                if ref_r >= rebound_threshold:
-                    day_key = datetime.fromtimestamp(ts_r).date()
-                    touched_blocks.add((day_key, (hr_r // 4) * 4))
+                if calc_ref_price(r[3], r[4], r[7]) >= rebound_thr:
+                    touched_blocks.add((datetime.fromtimestamp(ts_r).date(), (hr_r // 4) * 4))
                     if ts_r >= cutoff_48h:
-                        touched_last_48h = True
-
-            failed_rebound = len(touched_blocks) < 2 or (hours_span >= 48.0 and not touched_last_48h)
-            if failed_rebound:
+                        touched_48h = True
+            if len(touched_blocks) < 2 or (hours_span >= 48.0 and not touched_48h):
                 flags.append("NO_REBOUND")
-                cap_p65_72h = percentile_sorted(refs_72h_sorted, 0.65)
-                target_sell = min(target_sell, cap_p65_72h)
+                target_sell = min(target_sell, percentile_sorted(refs_72h_sorted, 0.65))
 
         if target_sell <= buy_price:
             continue
@@ -830,105 +969,80 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         net_profit = int(target_sell * (1.0 - AH_CUT) - buy_price - est_deposit)
         if net_profit <= 0:
             continue
-
-        # Schaerfere Deposit-Warnung (ab 25% des Netto-Gewinns)
         if est_deposit > net_profit * 0.25:
             flags.append("HIGH_DEPOSIT")
 
         net_roi = (net_profit / buy_price) * 100.0
         discount_pct = ((fair_value - buy_price) / fair_value) * 100.0
-
         if net_roi < 8.0 or daily_sold < 1.5:
             continue
 
         base_rec_qty = max(1, int(min(cur_qty * 0.25, max(1.0, daily_sold * 0.35))))
         if not is_bait and cur_bottom_qty > 0:
             base_rec_qty = min(base_rec_qty, cur_bottom_qty)
-
         rec_qty = min(base_rec_qty, max(1, DEFAULT_MAX_INVEST_COPPER // buy_price))
 
         total_profit_g = (net_profit * rec_qty) / 10000.0
-        pos_discount = max(0.0, discount_pct)
-
-        # Kalibrierte Variante-C Score-Formel
         raw_score = (
             15.0 * sat(total_profit_g, 3.0)
             + 25.0 * sat(daily_turnover, 0.20)
             + 25.0 * sat(net_roi, 20.0)
-            + 20.0 * sat(pos_discount, 15.0)
+            + 20.0 * sat(max(0.0, discount_pct), 15.0)
             + 15.0 * sat(daily_sold, 12.0)
         )
-
-        penalty = 0.0
-        if "SELL_WALL" in flags:
-            penalty += 12.0
-        if "HIGH_DEPOSIT" in flags:
-            penalty += 15.0
-        if "LOW_LIQ" in flags:
-            penalty += 10.0
-        if "DOWNTREND" in flags:
-            penalty += 18.0
-        if "NO_REBOUND" in flags:
-            penalty += 12.0
-        if "BAIT" in flags:
-            penalty += 20.0
-        if "SUFFIX_GEAR" in flags:
-            penalty += 25.0
-
+        penalty = (
+            (12.0 if "SELL_WALL" in flags else 0.0)
+            + (15.0 if "HIGH_DEPOSIT" in flags else 0.0)
+            + (10.0 if "LOW_LIQ" in flags else 0.0)
+            + (18.0 if "DOWNTREND" in flags else 0.0)
+            + (12.0 if "NO_REBOUND" in flags else 0.0)
+            + (20.0 if "BAIT" in flags else 0.0)
+            + (25.0 if "SUFFIX_GEAR" in flags else 0.0)
+        )
         score = max(1.0, min(99.0, raw_score - penalty))
         heatmap = {f"{wd}_{blk}": price for (wd, blk), price in slot_medians.items()}
 
         candidates.append(
             {
-                "item_id": item_id,
-                "name": name,
-                "quality": quality,
-                "item_class": item_class,
-                "icon_url": clean_icon,
-                "ref_label": ref_label,
-                "score": round(score, 1),
-                "buy_now": buy_price,
-                "cur_min": cur_min,
-                "fair_value": fair_value,
-                "target_sell": target_sell,
-                "est_deposit": est_deposit,
-                "net_profit": net_profit,
-                "net_roi_pct": round(net_roi, 1),
-                "daily_sold_est": round(daily_sold, 1),
-                "flip_rate_pct": round(daily_turnover * 100.0, 1),
-                "cur_qty": cur_qty,
-                "bottom_qty": cur_bottom_qty,
-                "base_rec_qty": base_rec_qty,
-                "rec_qty": rec_qty,
-                "entry_pct": entry_pct,
-                "hist_min_p30": hist_min_p30,
+                "mode": "live", "item_id": item_id, "name": name, "quality": quality,
+                "item_class": item_class, "icon_url": clean_icon, "ref_label": ref_label,
+                "score": round(score, 1), "buy_now": buy_price, "cur_min": cur_min,
+                "fair_value": fair_value, "target_sell": target_sell,
+                "est_deposit": est_deposit, "net_profit": net_profit,
+                "net_roi_pct": round(net_roi, 1), "daily_sold_est": round(daily_sold, 1),
+                "flip_rate_pct": round(daily_turnover * 100.0, 1), "cur_qty": cur_qty,
+                "bottom_qty": cur_bottom_qty, "base_rec_qty": base_rec_qty,
+                "rec_qty": rec_qty, "entry_pct": entry_pct, "hist_min_p30": hist_min_p30,
                 "best_buy_window": f"{WEEKDAYS_DE[best_buy_key[0]]} {best_buy_key[1]:02d}-{best_buy_key[1]+4:02d}h",
                 "best_sell_window": f"{WEEKDAYS_DE[best_sell_key[0]]} {best_sell_key[1]:02d}-{best_sell_key[1]+4:02d}h",
-                "flags": flags,
-                "history": history_export,
-                "heatmap": heatmap,
+                "flags": flags, "history": history_export, "heatmap": heatmap,
             }
         )
 
     top = select_diversified_pool(candidates, max_total=max_total)
-
-    fetch_missing_item_meta(
-        conn,
-        token,
-        priority_ids=[c["item_id"] for c in top],
-        catalog_ids=all_latest_ids,
+    cyclic_top = (
+        []
+        if is_collecting
+        else build_cycle_watchlist(
+            hist_by_item, snap_meta, vendor_map, latest_ts, hours_span,
+            snaps_in_48h, v2_valid_ids, v2_hours, v1_valid_ids, v1_hours, max_total=150,
+        )
     )
 
-    for c in top:
-        row = cur.execute(
-            "SELECT name, quality, item_class, icon_url FROM item_meta WHERE item_id = ?",
-            (c["item_id"],),
-        ).fetchone()
-        if row:
-            c["name"] = row[0]
-            c["quality"] = row[1]
-            c["item_class"] = row[2] or ""
-            c["icon_url"] = "" if row[3] == "NONE" else (row[3] or "")
+    priority_ids = [c["item_id"] for c in top] + [c["item_id"] for c in cyclic_top]
+    fetch_missing_item_meta(conn, token, priority_ids=priority_ids, catalog_ids=all_latest_ids)
+
+    for bucket in (top, cyclic_top):
+        for c in bucket:
+            row = cur.execute(
+                "SELECT name, quality, item_class, icon_url FROM item_meta WHERE item_id = ?",
+                (c["item_id"],),
+            ).fetchone()
+            if row:
+                c["name"] = row[0]
+                c["quality"] = row[1]
+                c["item_class"] = row[2] or ""
+                c["icon_url"] = "" if row[3] == "NONE" else (row[3] or "")
 
     named_items_cnt = cur.execute(
         "SELECT COUNT(*) FROM item_meta WHERE name NOT LIKE 'Item #%'"
@@ -946,13 +1060,14 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         "total_items_tracked": len(all_latest_ids),
         "named_items_count": named_items_cnt,
         "flips": top,
+        "cyclic_flips": cyclic_top,
     }
 
     with open(EXPORT_JSON_PATH, "w", encoding="utf-8") as f:
         json.dump(export_payload, f, ensure_ascii=False, separators=(",", ":"))
     print(
-        f"[EXPORT OK] {len(top)} Empfehlungen (aus {len(candidates)} Kandidaten, "
-        f"{len(all_latest_ids)} aktive Items im Markt, {named_items_cnt} benannt, v2_hours={v2_hours:.1f})."
+        f"[EXPORT OK] {len(top)} Live-Flips, {len(cyclic_top)} Zyklus-Watchlist "
+        f"(>=2g Paketgewinn), {len(all_latest_ids)} aktive Items ({named_items_cnt} benannt)."
     )
 
 
