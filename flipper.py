@@ -3,6 +3,7 @@
 WoW: Forever Cloud Auto-Flipper (EU / Normal PvE / Allianz -> Ruleset 2, House 111)
 - Live-Signale (Variante C + Orderbuch-VWAP): Echter Orderbuch-Walk statt cur_min
 - Zyklus-Watchlist (Variante B + Volumen-P10): 7T-Zeitverfall, realer Live-Bestandscheck
+- NPC-Handel (Vendor-to-AH): Kuratierter Allianz-Haendlerkatalog (AH-Naehe & Hauptstadt)
 Keine externen Pakete noetig (Python 3.10+ Standardbibliothek).
 """
 
@@ -34,6 +35,81 @@ DB_PATH = "wow_forever.db"
 EXPORT_JSON_PATH = "flips_export.json"
 
 WEEKDAYS_DE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+
+# Kuratierter Allianz-NPC-Katalog:
+# item_id: (npc_stueckpreis_kupfer_neutral, zone["ah_near"|"capital"], haendler_ort)
+VENDOR_CATALOG = {
+    # --- Phiolen & Alchemiebedarf (SW Handelsdistrikt / IF) ---
+    3371: (4, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF"),
+    3372: (40, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF"),
+    8925: (500, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF"),
+    # --- Faeden, Farben & Salz (direkt am SW/IF AH & Schneiderei) ---
+    2320: (10, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
+    2321: (100, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
+    4291: (500, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
+    8343: (2000, "ah_near", "SW Magierviertel (Alexandra Bolero) / IF"),
+    14341: (5000, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
+    2324: (25, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
+    2604: (50, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
+    6260: (50, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
+    2605: (100, "ah_near", "SW Magierviertel (Alexandra Bolero) / IF"),
+    4340: (350, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
+    4341: (500, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
+    2325: (1000, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
+    6261: (1000, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
+    4342: (2500, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
+    10290: (2500, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
+    4289: (50, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
+    # --- Gewuerze, Wasser & Kochbedarf (direkt am SW/IF AH) ---
+    2678: (10, "ah_near", "SW Handelsdistrikt (Gemischtwaren) / IF am AH"),
+    2692: (40, "ah_near", "SW Handelsdistrikt (Gemischtwaren) / IF am AH"),
+    3713: (160, "ah_near", "SW Handelsdistrikt (Gemischtwaren) / IF am AH"),
+    159: (5, "ah_near", "SW Handelsdistrikt (Gasthaus / Waren) / IF am AH"),
+    1179: (125, "ah_near", "SW Handelsdistrikt (Gasthaus / Waren) / IF am AH"),
+    1205: (500, "ah_near", "SW Handelsdistrikt (Gasthaus / Waren) / IF am AH"),
+    1645: (2000, "ah_near", "SW Handelsdistrikt (Gasthaus / Waren) / IF am AH"),
+    8766: (4000, "ah_near", "SW Handelsdistrikt (Gasthaus / Waren) / IF am AH"),
+    # --- Klassen-Reagenzien (SW Handelsdistrikt / IF Das Gemeine Volk) ---
+    17020: (1000, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
+    17031: (1000, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
+    17032: (2000, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
+    17028: (200, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
+    17029: (1000, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
+    17033: (2000, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
+    21177: (150, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
+    17021: (700, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / Darnassus"),
+    17026: (1000, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / Darnassus"),
+    17030: (2000, "ah_near", "SW Handelsdistrikt (Reagenzien) / IF"),
+    17034: (200, "ah_near", "SW Handelsdistrikt (Reagenzien) / Darnassus"),
+    17035: (400, "ah_near", "SW Handelsdistrikt (Reagenzien) / Darnassus"),
+    17036: (800, "ah_near", "SW Handelsdistrikt (Reagenzien) / Darnassus"),
+    17037: (1200, "ah_near", "SW Handelsdistrikt (Reagenzien) / Darnassus"),
+    17038: (2000, "ah_near", "SW Handelsdistrikt (Reagenzien) / Darnassus"),
+    # --- Angelbedarf & Werkzeuge (SW Kanaele am AH / IF Allgemeinwaren) ---
+    6529: (50, "ah_near", "SW Kanaele (Catherine Leland) / IF"),
+    6530: (100, "ah_near", "SW Kanaele (Catherine Leland) / IF"),
+    6532: (250, "ah_near", "SW Kanaele (Catherine Leland) / IF"),
+    7307: (500, "ah_near", "SW Kanaele (Catherine Leland) / IF"),
+    2901: (81, "ah_near", "SW Handelsdistrikt (Allgemeinwaren) / IF am AH"),
+    5956: (18, "ah_near", "SW Handelsdistrikt (Allgemeinwaren) / IF am AH"),
+    7005: (82, "ah_near", "SW Handelsdistrikt (Allgemeinwaren) / IF am AH"),
+    6256: (23, "ah_near", "SW Kanaele (Catherine Leland) / IF"),
+    4470: (38, "ah_near", "SW Handelsdistrikt (Allgemeinwaren) / IF am AH"),
+    4471: (142, "ah_near", "SW Handelsdistrikt (Allgemeinwaren) / IF am AH"),
+    # --- Schmiede-, Ingi-, Verzauber- & Schurkenbedarf (Hauptstadt) ---
+    2880: (100, "capital", "SW Zwergendistrikt (Schmiedebedarf) / IF Große Schmiede"),
+    3466: (2000, "capital", "SW Zwergendistrikt (Schmiedebedarf) / IF Große Schmiede"),
+    3857: (500, "capital", "SW Zwergendistrikt (Schmiedebedarf) / IF Große Schmiede"),
+    18567: (150000, "capital", "SW Zwergendistrikt (Schmiedebedarf) / IF Große Schmiede"),
+    6217: (124, "capital", "SW Magierviertel (Verzauberkunst) / IF Große Schmiede"),
+    11291: (4500, "capital", "SW Magierviertel (Verzauberkunst) / IF Große Schmiede"),
+    4399: (200, "capital", "SW Zwergendistrikt (Ingenieursbedarf) / IF Tüftlerstadt"),
+    4400: (2000, "capital", "SW Zwergendistrikt (Ingenieursbedarf) / IF Tüftlerstadt"),
+    5140: (250, "capital", "SW Altstadt (Gift- & Schurkenbedarf) / IF"),
+    5173: (500, "capital", "SW Altstadt (Giftbedarf) / IF"),
+    8923: (500, "capital", "SW Altstadt (Giftbedarf) / IF"),
+    8924: (500, "capital", "SW Altstadt (Giftbedarf) / IF"),
+}
 
 
 def ensure_column(conn: sqlite3.Connection, table: str, column: str, col_def: str) -> None:
@@ -85,7 +161,9 @@ def init_db(conn: sqlite3.Connection) -> None:
             sell_price INTEGER DEFAULT 0,
             quality TEXT DEFAULT 'COMMON',
             item_class TEXT DEFAULT '',
-            icon_url TEXT DEFAULT ''
+            icon_url TEXT DEFAULT '',
+            purchase_price INTEGER DEFAULT 0,
+            purchase_quantity INTEGER DEFAULT 1
         );
 
         CREATE INDEX IF NOT EXISTS idx_item_stats_item ON item_stats(item_id);
@@ -101,6 +179,8 @@ def init_db(conn: sqlite3.Connection) -> None:
     ensure_column(conn, "item_stats", "has_random_suffix", "INTEGER DEFAULT 0")
     ensure_column(conn, "item_meta", "item_class", "TEXT DEFAULT ''")
     ensure_column(conn, "item_meta", "icon_url", "TEXT DEFAULT ''")
+    ensure_column(conn, "item_meta", "purchase_price", "INTEGER DEFAULT 0")
+    ensure_column(conn, "item_meta", "purchase_quantity", "INTEGER DEFAULT 1")
     conn.commit()
 
 
@@ -220,6 +300,8 @@ def _fetch_one_item_meta(base: str, headers: dict, iid: int, existing, need_icon
     quality = existing[2] if existing else "COMMON"
     item_class = (existing[3] or "") if existing else ""
     icon_url = (existing[4] or "") if existing else ""
+    purchase_price = existing[5] if (existing and len(existing) > 5) else 0
+    purchase_qty = existing[6] if (existing and len(existing) > 6) else 1
     media_href = ""
     hit_ns = NAMESPACE_STATIC
 
@@ -228,7 +310,9 @@ def _fetch_one_item_meta(base: str, headers: dict, iid: int, existing, need_icon
             url = f"{base}/data/wow/item/{iid}?namespace={ns}&locale=de_DE"
             data = http_get_json(url, headers, timeout=15)
             name = extract_localized(data.get("name"), name)
-            sell_price = int(data.get("sell_price", sell_price))
+            sell_price = int(data.get("sell_price", sell_price) or 0)
+            purchase_price = int(data.get("purchase_price", purchase_price) or 0)
+            purchase_qty = max(1, int(data.get("purchase_quantity", purchase_qty) or 1))
             quality = data.get("quality", {}).get("type", quality) or quality
             item_class = extract_localized(data.get("item_class", {}).get("name"), item_class)
             media_href = data.get("media", {}).get("key", {}).get("href", "")
@@ -242,7 +326,7 @@ def _fetch_one_item_meta(base: str, headers: dict, iid: int, existing, need_icon
     if not item_class:
         item_class = "Sonstiges"
 
-    return (iid, name, sell_price, quality, item_class, icon_url)
+    return (iid, name, sell_price, quality, item_class, icon_url, purchase_price, purchase_qty)
 
 
 def fetch_missing_item_meta(
@@ -250,14 +334,15 @@ def fetch_missing_item_meta(
     token: str,
     priority_ids: list,
     catalog_ids: list,
-    max_priority: int = 150,
+    max_priority: int = 220,
     max_catalog: int = 250,
 ) -> None:
     cur = conn.cursor()
     existing_map = {
-        row[0]: (row[1], row[2], row[3], row[4] or "", row[5] or "")
+        row[0]: (row[1], row[2], row[3], row[4] or "", row[5] or "", row[6] or 0, row[7] or 1)
         for row in cur.execute(
-            "SELECT item_id, name, sell_price, quality, item_class, icon_url FROM item_meta"
+            "SELECT item_id, name, sell_price, quality, item_class, icon_url, "
+            "COALESCE(purchase_price, 0), COALESCE(purchase_quantity, 1) FROM item_meta"
         )
     }
 
@@ -305,8 +390,10 @@ def fetch_missing_item_meta(
     if results:
         cur.executemany(
             """
-            INSERT OR REPLACE INTO item_meta(item_id, name, sell_price, quality, item_class, icon_url)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT OR REPLACE INTO item_meta(
+                item_id, name, sell_price, quality, item_class, icon_url,
+                purchase_price, purchase_quantity
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             results,
         )
@@ -486,14 +573,12 @@ def eff_buy_row(r: tuple) -> int:
 
 
 def fill_buy_row(r: tuple, is_bulk: bool) -> int:
-    """Fuer stapelbare Maerkte zaehlt p10_unit (echte 10%-Volumenstufe) statt 1-Stueck-min."""
     if is_bulk and r[3] > 0:
         return r[3]
     return eff_buy_row(r)
 
 
 def load_live_order_books(cur: sqlite3.Cursor) -> dict:
-    """Aggregiert raw_last_snapshot je Item zu sortierten Preisstufen [[unit_price, qty], ...]."""
     books = defaultdict(list)
     for item_id, unit_price, qty in cur.execute(
         "SELECT item_id, unit_price, quantity FROM raw_last_snapshot "
@@ -514,11 +599,6 @@ def walk_order_book(
     max_invest_copper: int,
     min_unit_price: int = 1,
 ) -> tuple:
-    """
-    Laeuft das echte Orderbuch von guenstig nach teuer ab.
-    Kauft nur Stufen in [min_unit_price, max_unit_price] bis max_qty und max_invest_copper.
-    Rueckgabe: (buy_qty, avg_buy, max_buy, total_cost, avail_at_cap, eligible_tiers)
-    """
     buy_qty = 0
     total_cost = 0
     max_buy = 0
@@ -549,7 +629,6 @@ def walk_order_book(
 
 
 def walk_qty_vwap(tiers: list, want_qty: int, min_unit_price: int = 1) -> tuple:
-    """Berechnet den realen Ø-EK und Max-Preis, um want_qty Stueck jetzt sofort zu kaufen."""
     got = 0
     cost = 0
     max_p = 0
@@ -654,7 +733,6 @@ def build_cycle_watchlist(
             continue
         is_bulk = avg_qty >= 10.0
 
-        # Realistische Einkaufsbasis: p10_unit (echte 10%-Volumenstufe) bei Massenware
         buys_all = sorted(fill_buy_row(r, is_bulk) for r in h)
         p20_all = percentile_sorted(buys_all, 0.20)
         buys_7d = sorted(fill_buy_row(r, is_bulk) for r in h if snap_meta[r[0]][0] >= cutoff_7d)
@@ -666,9 +744,8 @@ def build_cycle_watchlist(
         if any(r[9] == 1 for r in h):
             flags.append("SUFFIX_GEAR")
 
-        name, vendor_price, quality, item_class, icon_url = vendor_map.get(
-            item_id, (f"Item #{item_id}", 0, "COMMON", "", "")
-        )
+        vm = vendor_map.get(item_id, (f"Item #{item_id}", 0, "COMMON", "", "", 0, 1))
+        name, vendor_price, quality, item_class, icon_url = vm[0], vm[1], vm[2], vm[3], vm[4]
         clean_icon = "" if icon_url == "NONE" else icon_url
 
         avg_cnt = statistics.mean(r[7] for r in h)
@@ -783,14 +860,13 @@ def build_cycle_watchlist(
         )
         score = max(1.0, min(99.0, raw_score - penalty))
 
-        # Echter Live-Orderbuch-Check fuer Status-Ampel ("JETZT!" nur bei realer Menge)
         tiers = order_books.get(item_id, [])
         is_cur_bait = cur_row[2] < cur_row[3] * 0.65 and cur_row[7] >= 4
         min_tier_p = int(cur_row[3] * 0.65) if is_cur_bait else 1
         zone_cap = int(target_buy * 1.05)
 
         if tiers:
-            z_qty, z_avg, z_max, _, z_avail, _ = walk_order_book(
+            _, z_avg, z_max, _, z_avail, _ = walk_order_book(
                 tiers, zone_cap, rec_qty, DEFAULT_MAX_INVEST_COPPER, min_unit_price=min_tier_p
             )
             min_meaningful = max(1, min(rec_qty, 3 if is_bulk else 1))
@@ -817,47 +893,160 @@ def build_cycle_watchlist(
 
         watchlist.append(
             {
-                "mode": "cycle",
+                "mode": "cycle", "item_id": item_id, "name": name, "quality": quality,
+                "item_class": item_class, "icon_url": clean_icon, "ref_label": ref_label,
+                "score": round(score, 1), "cycles_raw": cycles_raw,
+                "cycles_eff": round(cycles_eff, 1), "recent_cycles": recent_cycles,
+                "timeouts_eff": round(timeouts_eff, 1), "target_buy": target_buy,
+                "buy_now": target_buy, "max_buy": live_max_buy, "cur_buy": cur_buy,
+                "cur_min": cur_row[2], "live_avail_qty": z_avail,
+                "dist_pct": round(dist_pct, 1), "fair_value": fair_value,
+                "target_sell": target_sell, "est_deposit": est_deposit,
+                "net_profit": net_profit, "net_roi_pct": round(net_roi, 1),
+                "daily_sold_est": round(daily_sold, 1),
+                "flip_rate_pct": round(daily_turnover * 100.0, 1), "cur_qty": cur_qty,
+                "bottom_qty": z_avail, "base_rec_qty": base_rec_qty, "rec_qty": rec_qty,
+                "book": book_export,
+                "best_buy_window": f"{WEEKDAYS_DE[best_buy_key[0]]} {best_buy_key[1]:02d}-{best_buy_key[1]+4:02d}h",
+                "best_sell_window": f"{WEEKDAYS_DE[best_sell_key[0]]} {best_sell_key[1]:02d}-{best_sell_key[1]+4:02d}h",
+                "flags": flags, "history": history_export, "heatmap": heatmap,
+            }
+        )
+
+    watchlist.sort(key=lambda x: x["score"], reverse=True)
+    return watchlist[:max_total]
+
+
+def build_vendor_flips(
+    latest_map: dict,
+    hist_by_item: dict,
+    snap_meta: dict,
+    vendor_map: dict,
+    order_books: dict,
+    v2_valid_ids: set,
+    v2_hours: float,
+    v1_valid_ids: set,
+    v1_hours: float,
+) -> list:
+    """Berechnet Margen fuer kuratierte Allianz-NPC-Items (AH-Naehe & Hauptstadt)."""
+    results = []
+
+    for item_id, (fallback_cost, zone, npc_hint) in VENDOR_CATALOG.items():
+        h_raw = hist_by_item.get(item_id, [])
+        cur_row = latest_map.get(item_id)
+        if not cur_row and not h_raw:
+            continue
+
+        h = sorted(h_raw, key=lambda r: snap_meta[r[0]][0]) if h_raw else []
+        vm = vendor_map.get(item_id, (f"Item #{item_id}", 0, "COMMON", "", "", 0, 1))
+        name, sell_price, quality, item_class, icon_url, api_pp, api_pq = vm
+        clean_icon = "" if icon_url == "NONE" else icon_url
+
+        # Exakter NPC-Stueckpreis: Live-API nur nutzen, wenn plausibel (kein Stack-Bug)
+        vendor_cost = fallback_cost
+        if api_pp > 0:
+            cand = int(round(api_pp / max(1, api_pq)))
+            if cand > 0 and (sell_price <= 0 or cand <= max(sell_price * 6, fallback_cost * 2)):
+                vendor_cost = cand
+        if vendor_cost <= 0:
+            continue
+
+        avg_cnt = statistics.mean(r[7] for r in h) if h else (cur_row[6] if cur_row else 0)
+        ref_label = "P10" if avg_cnt >= 10 else "P25"
+        hist_refs = [calc_ref_price(r[3], r[4], r[7]) for r in h] if h else []
+        fair_value = int(statistics.median(hist_refs)) if hist_refs else 0
+
+        daily_sold = calc_daily_sold(h, v2_valid_ids, v2_hours, v1_valid_ids, v1_hours) if h else 0.0
+        avg_qty = max(1.0, statistics.mean(r[6] for r in h)) if h else (cur_row[5] if cur_row else 1.0)
+        daily_turnover = min(1.0, daily_sold / avg_qty) if daily_sold > 0 else 0.0
+
+        out_of_stock = cur_row is None
+        if cur_row:
+            cur_min, cur_p10, cur_p25, _, cur_qty, cur_cnt, cur_bottom_qty, _ = cur_row[1:]
+            ref_now = calc_ref_price(cur_p10, cur_p25, cur_cnt)
+            # Konservativer VK: wenn mind. 3 Stk am Floor stehen, muss man cur_min unterbieten
+            sell_est = cur_min if (cur_bottom_qty >= 3 or cur_cnt < 3) else min(ref_now, max(cur_min, fair_value or ref_now))
+            if len(h) >= 6 and fair_value > 0:
+                sell_est = min(sell_est, int(fair_value * 1.15))
+        else:
+            cur_min, ref_now, cur_qty, cur_cnt, cur_bottom_qty = 0, fair_value, 0, 0, 0
+            sell_est = fair_value
+            if sell_est <= 0 or daily_sold < 0.3:
+                continue
+
+        if fair_value <= 0:
+            fair_value = ref_now or sell_est
+
+        vendor_sell_val = sell_price if sell_price > 0 else max(1, vendor_cost // 4)
+        expected_relists = min(4.0, max(0.25, (1.0 / max(daily_turnover, 0.10)) - 1.0)) if daily_turnover > 0 else 1.0
+        est_deposit = int(vendor_sell_val * 0.30 * expected_relists)
+
+        net_profit = int(sell_est * (1.0 - AH_CUT) - vendor_cost - est_deposit)
+        net_roi = (net_profit / vendor_cost) * 100.0
+        est_daily_qty = max(1, min(200, int(round(daily_sold * 0.35)))) if daily_sold >= 1.0 else 1
+        est_daily_profit = net_profit * est_daily_qty
+
+        slot_prices = defaultdict(list)
+        for r in h:
+            _, wd, hr, *_ = snap_meta[r[0]]
+            slot_prices[(wd, (hr // 4) * 4)].append(calc_ref_price(r[3], r[4], r[7]))
+        slot_medians = {k: int(statistics.median(v)) for k, v in slot_prices.items()}
+        if slot_medians:
+            best_buy_key = min(slot_medians, key=slot_medians.get)
+            best_sell_key = max(slot_medians, key=slot_medians.get)
+            best_buy_win = f"{WEEKDAYS_DE[best_buy_key[0]]} {best_buy_key[1]:02d}-{best_buy_key[1]+4:02d}h"
+            best_sell_win = f"{WEEKDAYS_DE[best_sell_key[0]]} {best_sell_key[1]:02d}-{best_sell_key[1]+4:02d}h"
+        else:
+            best_buy_win, best_sell_win = "Jederzeit (NPC)", "-"
+
+        tiers = order_books.get(item_id, [])[:8]
+        history_export = [
+            [snap_meta[r[0]][0], r[2], calc_ref_price(r[3], r[4], r[7]), r[5], r[6]]
+            for r in h
+        ]
+        heatmap = {f"{wd}_{blk}": price for (wd, blk), price in slot_medians.items()}
+
+        results.append(
+            {
+                "mode": "vendor",
                 "item_id": item_id,
                 "name": name,
                 "quality": quality,
                 "item_class": item_class,
                 "icon_url": clean_icon,
                 "ref_label": ref_label,
-                "score": round(score, 1),
-                "cycles_raw": cycles_raw,
-                "cycles_eff": round(cycles_eff, 1),
-                "recent_cycles": recent_cycles,
-                "timeouts_eff": round(timeouts_eff, 1),
-                "target_buy": target_buy,
-                "buy_now": target_buy,
-                "max_buy": live_max_buy,
-                "cur_buy": cur_buy,
-                "cur_min": cur_row[2],
-                "live_avail_qty": z_avail,
-                "dist_pct": round(dist_pct, 1),
+                "vendor_cost": vendor_cost,
+                "buy_now": vendor_cost,
+                "vendor_zone": zone,
+                "vendor_npc": npc_hint,
+                "out_of_stock": out_of_stock,
+                "cur_min": cur_min,
+                "ref_now": ref_now,
                 "fair_value": fair_value,
-                "target_sell": target_sell,
+                "target_sell": sell_est,
                 "est_deposit": est_deposit,
                 "net_profit": net_profit,
                 "net_roi_pct": round(net_roi, 1),
                 "daily_sold_est": round(daily_sold, 1),
                 "flip_rate_pct": round(daily_turnover * 100.0, 1),
+                "est_daily_qty": est_daily_qty,
+                "rec_qty": est_daily_qty,
+                "base_rec_qty": est_daily_qty,
+                "est_daily_profit": est_daily_profit,
                 "cur_qty": cur_qty,
-                "bottom_qty": z_avail,
-                "base_rec_qty": base_rec_qty,
-                "rec_qty": rec_qty,
-                "book": book_export,
-                "best_buy_window": f"{WEEKDAYS_DE[best_buy_key[0]]} {best_buy_key[1]:02d}-{best_buy_key[1]+4:02d}h",
-                "best_sell_window": f"{WEEKDAYS_DE[best_sell_key[0]]} {best_sell_key[1]:02d}-{best_sell_key[1]+4:02d}h",
-                "flags": flags,
+                "bottom_qty": cur_bottom_qty,
+                "listing_count": cur_cnt,
+                "book": tiers,
+                "best_buy_window": "Jederzeit (NPC)",
+                "best_sell_window": best_sell_win,
+                "flags": ["LEER_AH"] if out_of_stock else [],
                 "history": history_export,
                 "heatmap": heatmap,
             }
         )
 
-    watchlist.sort(key=lambda x: x["score"], reverse=True)
-    return watchlist[:max_total]
+    results.sort(key=lambda x: (x["est_daily_profit"], x["net_profit"]), reverse=True)
+    return results
 
 
 def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> None:
@@ -898,22 +1087,17 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
 
     order_books = load_live_order_books(cur)
 
-    all_latest_ids = [
-        r[0]
-        for r in cur.execute(
-            "SELECT item_id FROM item_stats WHERE snapshot_id = ? ORDER BY listing_count DESC",
-            (latest_id,),
-        ).fetchall()
-    ]
-
-    latest_rows = cur.execute(
+    all_latest_rows = cur.execute(
         """
         SELECT item_id, min_unit, p10_unit, COALESCE(p25_unit, 0), median_unit,
                total_qty, listing_count, COALESCE(bottom_qty, 0), COALESCE(has_random_suffix, 0)
-        FROM item_stats WHERE snapshot_id = ? AND total_qty >= 4
+        FROM item_stats WHERE snapshot_id = ?
         """,
         (latest_id,),
     ).fetchall()
+    latest_map = {r[0]: r for r in all_latest_rows}
+    all_latest_ids = [r[0] for r in sorted(all_latest_rows, key=lambda x: x[6], reverse=True)]
+    latest_rows = [r for r in all_latest_rows if r[5] >= 4]
 
     placeholders = ",".join("?" * len(snap_ids))
     hist_rows = cur.execute(
@@ -934,9 +1118,10 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         total_market_sold += r[8]
 
     vendor_map = {
-        row[0]: (row[1], row[2], row[3], row[4] or "", row[5] or "")
+        row[0]: (row[1], row[2], row[3], row[4] or "", row[5] or "", row[6] or 0, row[7] or 1)
         for row in cur.execute(
-            "SELECT item_id, name, sell_price, quality, item_class, icon_url FROM item_meta"
+            "SELECT item_id, name, sell_price, quality, item_class, icon_url, "
+            "COALESCE(purchase_price, 0), COALESCE(purchase_quantity, 1) FROM item_meta"
         )
     }
 
@@ -962,9 +1147,8 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         if has_suffix:
             flags.append("SUFFIX_GEAR")
 
-        name, vendor_price, quality, item_class, icon_url = vendor_map.get(
-            item_id, (f"Item #{item_id}", 0, "COMMON", "", "")
-        )
+        vm = vendor_map.get(item_id, (f"Item #{item_id}", 0, "COMMON", "", "", 0, 1))
+        name, vendor_price, quality, item_class, icon_url = vm[0], vm[1], vm[2], vm[3], vm[4]
         clean_icon = "" if icon_url == "NONE" else icon_url
 
         tiers = order_books.get(item_id) or [[cur_p10 if is_bait else cur_min, max(1, cur_bottom_qty)]]
@@ -1088,7 +1272,6 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         if net_proceeds <= 0:
             continue
 
-        # Maximale Preisstufe im Orderbuch: mind. 8% ROI pro Stufe + unteres 30%-Historienband
         max_roi_buy = int(net_proceeds / (1.0 + MIN_LIVE_TIER_ROI))
         hist_band_vals = sorted(fill_buy_row(r, is_bulk) for r in h)
         hist_p30 = percentile_sorted(hist_band_vals, ENTRY_BAND_PCT)
@@ -1110,7 +1293,6 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         if net_profit <= 0:
             continue
 
-        # Schutz gegen winzige 1-2 Stueck Snipe-Ausreisser in grossen Massenmaerkten
         total_profit_copper = net_profit * rec_qty
         if cur_qty >= 20 and cur_cnt >= 5 and rec_qty < 3 and total_profit_copper < 20000:
             continue
@@ -1172,11 +1354,19 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
             snaps_in_48h, v2_valid_ids, v2_hours, v1_valid_ids, v1_hours, max_total=150,
         )
     )
+    vendor_flips = build_vendor_flips(
+        latest_map, hist_by_item, snap_meta, vendor_map, order_books,
+        v2_valid_ids, v2_hours, v1_valid_ids, v1_hours,
+    )
 
-    priority_ids = [c["item_id"] for c in top] + [c["item_id"] for c in cyclic_top]
+    priority_ids = (
+        [c["item_id"] for c in top]
+        + [c["item_id"] for c in cyclic_top]
+        + list(VENDOR_CATALOG.keys())
+    )
     fetch_missing_item_meta(conn, token, priority_ids=priority_ids, catalog_ids=all_latest_ids)
 
-    for bucket in (top, cyclic_top):
+    for bucket in (top, cyclic_top, vendor_flips):
         for c in bucket:
             row = cur.execute(
                 "SELECT name, quality, item_class, icon_url FROM item_meta WHERE item_id = ?",
@@ -1205,13 +1395,14 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         "named_items_count": named_items_cnt,
         "flips": top,
         "cyclic_flips": cyclic_top,
+        "vendor_flips": vendor_flips,
     }
 
     with open(EXPORT_JSON_PATH, "w", encoding="utf-8") as f:
         json.dump(export_payload, f, ensure_ascii=False, separators=(",", ":"))
     print(
-        f"[EXPORT OK] {len(top)} Live-Flips (Orderbuch-VWAP), {len(cyclic_top)} Zyklus-Watchlist, "
-        f"{len(all_latest_ids)} aktive Items ({named_items_cnt} benannt)."
+        f"[EXPORT OK] {len(top)} Live-Flips (VWAP), {len(cyclic_top)} Zyklus-Watchlist, "
+        f"{len(vendor_flips)} NPC-Items, {len(all_latest_ids)} aktive Items ({named_items_cnt} benannt)."
     )
 
 
