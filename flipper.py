@@ -3,7 +3,7 @@
 WoW: Forever Cloud Auto-Flipper (EU / Normal PvE / Allianz -> Ruleset 2, House 111)
 - Live-Signale (Variante C + Orderbuch-VWAP): Echter Orderbuch-Walk statt cur_min
 - Zyklus-Watchlist (Variante B + Volumen-P10): 7T-Zeitverfall, realer Live-Bestandscheck
-- NPC-Handel (Vendor-to-AH): Kuratierter Allianz-Haendlerkatalog (AH-Naehe & Hauptstadt)
+- NPC-Handel (Vendor-to-AH): Verifizierter Allianz-Katalog pro Stadt (SW / IF / Darnassus)
 Keine externen Pakete noetig (Python 3.10+ Standardbibliothek).
 """
 
@@ -36,79 +36,138 @@ EXPORT_JSON_PATH = "flips_export.json"
 
 WEEKDAYS_DE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
-# Kuratierter Allianz-NPC-Katalog:
-# item_id: (npc_stueckpreis_kupfer_neutral, zone["ah_near"|"capital"], haendler_ort)
+# Stadt-Standorte je Haendlergruppe: city_key -> {"zone": "ah_near"|"district", "npc": "..."}
+_C_VIALS = {
+    "sw": {"zone": "ah_near", "npc": "Handelsdistrikt · Keldric Boucher"},
+    "if": {"zone": "ah_near", "npc": "Das Gemeine Volk · Burbik Gangspanner"},
+    "dar": {"zone": "ah_near", "npc": "Terrasse der Handwerker · Ulthir"},
+}
+_C_REAGENTS = {
+    "sw": {"zone": "ah_near", "npc": "Handelsdistrikt · Keldric Boucher"},
+    "if": {"zone": "ah_near", "npc": "Das Gemeine Volk · Barim Jurgenstaad"},
+    "dar": {"zone": "district", "npc": "Enklave des Cenarius · Cyroen"},
+}
+_C_TRADE = {
+    "sw": {"zone": "ah_near", "npc": "Handelsdistrikt · Edna Mullby"},
+    "if": {"zone": "ah_near", "npc": "Das Gemeine Volk · Burbik Gangspanner"},
+    "dar": {"zone": "ah_near", "npc": "Terrasse der Handwerker · Mythrin'dir"},
+}
+_C_TAILOR_HIGH = {
+    "sw": {"zone": "district", "npc": "Magierviertel · Alexandra Bolero"},
+    "if": {"zone": "ah_near", "npc": "Das Gemeine Volk · Ausstatter Eric"},
+    "dar": {"zone": "ah_near", "npc": "Terrasse der Handwerker · Elynna"},
+}
+_C_DRINKS = {
+    "sw": {"zone": "ah_near", "npc": "Handelsdistrikt · Gastwirtin Allison (Güldene Rose)"},
+    "if": {"zone": "ah_near", "npc": "Das Gemeine Volk · Gastwirt Feuerbräu"},
+    "dar": {"zone": "ah_near", "npc": "Terrasse der Handwerker · Gastwirtin Saelienne"},
+}
+_C_FISHING = {
+    "sw": {"zone": "ah_near", "npc": "Kanäle am AH · Catherine Leland"},
+    "if": {"zone": "district", "npc": "Düstergasse · Tansy Pfützenzisch"},
+    "dar": {"zone": "ah_near", "npc": "Terrasse der Handwerker · Astaia"},
+}
+_C_TOOLS = {
+    "sw": {"zone": "ah_near", "npc": "Handelsdistrikt · Thurman / Edna Mullby"},
+    "if": {"zone": "ah_near", "npc": "Das Gemeine Volk · Burbik Gangspanner"},
+    "dar": {"zone": "ah_near", "npc": "Terrasse der Handwerker · Mythrin'dir"},
+}
+_C_SMITH = {
+    "sw": {"zone": "district", "npc": "Zwergendistrikt · Kaita Tiefenschmied"},
+    "if": {"zone": "district", "npc": "Die Große Schmiede · Emrul Riknussun"},
+}
+_C_ENCHANT = {
+    "sw": {"zone": "district", "npc": "Magierviertel (Kanal) · Jessara Cordell"},
+    "if": {"zone": "district", "npc": "Die Große Schmiede · Tilli Distelflaum"},
+    "dar": {"zone": "ah_near", "npc": "Terrasse der Handwerker · Vaean"},
+}
+_C_ENGI = {
+    "sw": {"zone": "district", "npc": "Zwergendistrikt · Billibub Ritzelspinner"},
+    "if": {"zone": "district", "npc": "Tüftlerstadt · Ritzelschneider Gangspanner"},
+}
+_C_POISON = {
+    "sw": {"zone": "district", "npc": "Altstadt (SI:7) · Sloan McCoy"},
+    "if": {"zone": "district", "npc": "Düstergasse · Tynnus Giftspross"},
+    "dar": {"zone": "district", "npc": "Enklave des Cenarius · Kyrai"},
+}
+
+# item_id: (neutraler_stueckpreis_kupfer_fallback, cities_dict)
 VENDOR_CATALOG = {
-    # --- Phiolen & Alchemiebedarf (SW Handelsdistrikt / IF) ---
-    3371: (4, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF"),
-    3372: (40, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF"),
-    8925: (500, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF"),
-    # --- Faeden, Farben & Salz (direkt am SW/IF AH & Schneiderei) ---
-    2320: (10, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
-    2321: (100, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
-    4291: (500, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
-    8343: (2000, "ah_near", "SW Magierviertel (Alexandra Bolero) / IF"),
-    14341: (5000, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
-    2324: (25, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
-    2604: (50, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
-    6260: (50, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
-    2605: (100, "ah_near", "SW Magierviertel (Alexandra Bolero) / IF"),
-    4340: (350, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
-    4341: (500, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
-    2325: (1000, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
-    6261: (1000, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
-    4342: (2500, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
-    10290: (2500, "capital", "SW Magierviertel (Alexandra Bolero) / IF"),
-    4289: (50, "ah_near", "SW Handelsdistrikt (Thurman Mullby) / IF am AH"),
-    # --- Gewuerze, Wasser & Kochbedarf (direkt am SW/IF AH) ---
-    2678: (10, "ah_near", "SW Handelsdistrikt (Gemischtwaren) / IF am AH"),
-    2692: (40, "ah_near", "SW Handelsdistrikt (Gemischtwaren) / IF am AH"),
-    3713: (160, "ah_near", "SW Handelsdistrikt (Gemischtwaren) / IF am AH"),
-    159: (5, "ah_near", "SW Handelsdistrikt (Gasthaus / Waren) / IF am AH"),
-    1179: (125, "ah_near", "SW Handelsdistrikt (Gasthaus / Waren) / IF am AH"),
-    1205: (500, "ah_near", "SW Handelsdistrikt (Gasthaus / Waren) / IF am AH"),
-    1645: (2000, "ah_near", "SW Handelsdistrikt (Gasthaus / Waren) / IF am AH"),
-    8766: (4000, "ah_near", "SW Handelsdistrikt (Gasthaus / Waren) / IF am AH"),
-    # --- Klassen-Reagenzien (SW Handelsdistrikt / IF Das Gemeine Volk) ---
-    17020: (1000, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
-    17031: (1000, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
-    17032: (2000, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
-    17028: (200, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
-    17029: (1000, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
-    17033: (2000, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
-    21177: (150, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / IF Reagenzien"),
-    17021: (700, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / Darnassus"),
-    17026: (1000, "ah_near", "SW Handelsdistrikt (Keldric Boucher) / Darnassus"),
-    17030: (2000, "ah_near", "SW Handelsdistrikt (Reagenzien) / IF"),
-    17034: (200, "ah_near", "SW Handelsdistrikt (Reagenzien) / Darnassus"),
-    17035: (400, "ah_near", "SW Handelsdistrikt (Reagenzien) / Darnassus"),
-    17036: (800, "ah_near", "SW Handelsdistrikt (Reagenzien) / Darnassus"),
-    17037: (1200, "ah_near", "SW Handelsdistrikt (Reagenzien) / Darnassus"),
-    17038: (2000, "ah_near", "SW Handelsdistrikt (Reagenzien) / Darnassus"),
-    # --- Angelbedarf & Werkzeuge (SW Kanaele am AH / IF Allgemeinwaren) ---
-    6529: (50, "ah_near", "SW Kanaele (Catherine Leland) / IF"),
-    6530: (100, "ah_near", "SW Kanaele (Catherine Leland) / IF"),
-    6532: (250, "ah_near", "SW Kanaele (Catherine Leland) / IF"),
-    7307: (500, "ah_near", "SW Kanaele (Catherine Leland) / IF"),
-    2901: (81, "ah_near", "SW Handelsdistrikt (Allgemeinwaren) / IF am AH"),
-    5956: (18, "ah_near", "SW Handelsdistrikt (Allgemeinwaren) / IF am AH"),
-    7005: (82, "ah_near", "SW Handelsdistrikt (Allgemeinwaren) / IF am AH"),
-    6256: (23, "ah_near", "SW Kanaele (Catherine Leland) / IF"),
-    4470: (38, "ah_near", "SW Handelsdistrikt (Allgemeinwaren) / IF am AH"),
-    4471: (142, "ah_near", "SW Handelsdistrikt (Allgemeinwaren) / IF am AH"),
-    # --- Schmiede-, Ingi-, Verzauber- & Schurkenbedarf (Hauptstadt) ---
-    2880: (100, "capital", "SW Zwergendistrikt (Schmiedebedarf) / IF Große Schmiede"),
-    3466: (2000, "capital", "SW Zwergendistrikt (Schmiedebedarf) / IF Große Schmiede"),
-    3857: (500, "capital", "SW Zwergendistrikt (Schmiedebedarf) / IF Große Schmiede"),
-    18567: (150000, "capital", "SW Zwergendistrikt (Schmiedebedarf) / IF Große Schmiede"),
-    6217: (124, "capital", "SW Magierviertel (Verzauberkunst) / IF Große Schmiede"),
-    11291: (4500, "capital", "SW Magierviertel (Verzauberkunst) / IF Große Schmiede"),
-    4399: (200, "capital", "SW Zwergendistrikt (Ingenieursbedarf) / IF Tüftlerstadt"),
-    4400: (2000, "capital", "SW Zwergendistrikt (Ingenieursbedarf) / IF Tüftlerstadt"),
-    5140: (250, "capital", "SW Altstadt (Gift- & Schurkenbedarf) / IF"),
-    5173: (500, "capital", "SW Altstadt (Giftbedarf) / IF"),
-    8923: (500, "capital", "SW Altstadt (Giftbedarf) / IF"),
-    8924: (500, "capital", "SW Altstadt (Giftbedarf) / IF"),
+    # --- Phiolen (im 5er-Pack verkauft -> exakter Stueckpreis) ---
+    3371: (4, _C_VIALS),        # Leere Phiole (20c / 5)
+    3372: (40, _C_VIALS),       # Verbleite Phiole (2s / 5)
+    8925: (500, _C_VIALS),      # Kristallphiole (25s / 5)
+    # --- Klassen-Reagenzien ---
+    17020: (1000, _C_REAGENTS),  # Arkanes Pulver (10s)
+    17031: (1000, _C_REAGENTS),  # Rune der Teleportation (10s)
+    17032: (2000, _C_REAGENTS),  # Rune der Portale (20s)
+    17028: (700, _C_REAGENTS),   # Heilige Kerze (7s neutral -> 6s 30c bei -10%)
+    17029: (1000, _C_REAGENTS),  # Hochheilige Kerze (10s)
+    17033: (2000, _C_REAGENTS),  # Symbol der Offenbarung (20s)
+    21177: (150, _C_REAGENTS),   # Symbol der Koenige (30s / 20)
+    17021: (700, _C_REAGENTS),   # Wilde Beeren (7s)
+    17026: (1000, _C_REAGENTS),  # Wilder Dornwurz (10s)
+    17030: (2000, _C_REAGENTS),  # Ankh (20s)
+    17034: (200, _C_REAGENTS),   # Ahornsamenkorn (2s)
+    17035: (400, _C_REAGENTS),   # Schlingendornsamenkorn (4s)
+    17036: (800, _C_REAGENTS),   # Eschensamenkorn (8s)
+    17037: (1400, _C_REAGENTS),  # Hainbuchensamenkorn (14s)
+    17038: (2000, _C_REAGENTS),  # Eisenholzsamenkorn (20s)
+    5565: (5000, _C_REAGENTS),   # Hoellenstein (50s)
+    16583: (10000, _C_REAGENTS), # Daemonenstatuette (1g)
+    # --- Handwerkswaren, Basis-Faeden, Farben, Gewuerze & Kohle ---
+    2320: (10, _C_TRADE),        # Grober Faden (10c)
+    2321: (100, _C_TRADE),       # Feiner Faden (1s)
+    4291: (500, _C_TRADE),       # Seidenfaden (5s)
+    2324: (25, _C_TRADE),        # Bleiche (25c)
+    2604: (50, _C_TRADE),        # Roter Farbstoff (50c)
+    6260: (50, _C_TRADE),        # Blauer Farbstoff (50c)
+    4289: (50, _C_TRADE),        # Salz (50c)
+    2678: (2, _C_TRADE),         # Milde Gewuerze (10c / 5)
+    2692: (40, _C_TRADE),        # Scharfe Gewuerze (40c)
+    3713: (160, _C_TRADE),       # Lindernde Gewuerze (1s 60c)
+    3857: (500, _C_TRADE),       # Kohle (5s)
+    # --- Hoehere Faeden & Farben ---
+    8343: (2000, _C_TAILOR_HIGH),   # Schwerer Seidenfaden (20s)
+    14341: (5000, _C_TAILOR_HIGH),  # Runenfaden (50s)
+    2605: (100, _C_TAILOR_HIGH),    # Gruener Farbstoff (1s)
+    4340: (350, _C_TAILOR_HIGH),    # Grauer Farbstoff (3s 50c)
+    4341: (500, _C_TAILOR_HIGH),    # Gelber Farbstoff (5s)
+    2325: (1000, _C_TAILOR_HIGH),   # Schwarzer Farbstoff (10s)
+    6261: (1000, _C_TAILOR_HIGH),   # Oranger Farbstoff (10s)
+    4342: (2500, _C_TAILOR_HIGH),   # Lila Farbstoff (25s)
+    10290: (2500, _C_TAILOR_HIGH),  # Rosa Farbstoff (25s)
+    # --- Getraenke (5er-Packs -> exakter Stueckpreis) ---
+    159: (5, _C_DRINKS),         # Erfrischendes Quellwasser (25c / 5)
+    1179: (25, _C_DRINKS),       # Eiskalte Milch (1s 25c / 5)
+    1205: (100, _C_DRINKS),      # Melonensaft (5s / 5)
+    1708: (200, _C_DRINKS),      # Suesser Nektar (10s / 5)
+    1645: (400, _C_DRINKS),      # Mondbeerensaft (20s / 5)
+    8766: (800, _C_DRINKS),      # Morgentau (40s / 5)
+    # --- Angelbedarf & Werkzeuge ---
+    6256: (23, _C_FISHING),      # Angel (23c)
+    6529: (50, _C_FISHING),      # Glaenzendes Schmuckstueck (50c)
+    6530: (100, _C_FISHING),     # Nachtkriecher (1s)
+    6532: (250, _C_FISHING),     # Helle Schmuckstuecke (2s 50c)
+    2901: (81, _C_TOOLS),        # Spitzhacke (81c)
+    5956: (18, _C_TOOLS),        # Schmiedehammer (18c)
+    7005: (82, _C_TOOLS),        # Kuerschnermesser (82c)
+    4470: (38, _C_TOOLS),        # Einfaches Holz (38c)
+    4471: (142, _C_TOOLS),       # Feuerstein und Zunder (1s 42c)
+    # --- Schmiede-, Verzauber-, Ingi- & Giftbedarf ---
+    2880: (100, _C_SMITH),       # Schwacher Fluxus (1s)
+    3466: (2000, _C_SMITH),      # Starker Fluxus (20s)
+    18567: (150000, _C_SMITH),   # Elementarfluxus (15g)
+    6217: (124, _C_ENCHANT),     # Kupferrute (1s 24c)
+    11291: (4500, _C_ENCHANT),   # Sternenholz (45s)
+    4399: (200, _C_ENGI),        # Hoelzerner Schaft (2s)
+    4400: (2000, _C_ENGI),       # Schwerer Schaft (20s)
+    5140: (25, _C_POISON),       # Blitzstrahlpulver (25c)
+    2928: (20, _C_POISON),       # Staub des Zerfalls (20c)
+    2930: (50, _C_POISON),       # Essenz des Schmerzes (50c)
+    5173: (100, _C_POISON),      # Todeswurz (1s)
+    8924: (100, _C_POISON),      # Staub des Verfalls (1s)
+    8923: (200, _C_POISON),      # Essenz der Pein (2s)
 }
 
 
@@ -334,7 +393,8 @@ def fetch_missing_item_meta(
     token: str,
     priority_ids: list,
     catalog_ids: list,
-    max_priority: int = 220,
+    vendor_ids: set,
+    max_priority: int = 300,
     max_catalog: int = 250,
 ) -> None:
     cur = conn.cursor()
@@ -349,6 +409,14 @@ def fetch_missing_item_meta(
     jobs = []
     seen = set()
 
+    # 1) NPC-Katalog zuerst: erzwingt Abruf von purchase_price / purchase_quantity aus static-forever-eu
+    for iid in vendor_ids:
+        ex = existing_map.get(iid)
+        if not ex or not ex[3] or not ex[4] or ex[5] <= 0:
+            jobs.append((iid, ex, not (ex and ex[4])))
+            seen.add(iid)
+
+    # 2) Top-Flips & Zyklus-Watchlist
     for iid in priority_ids:
         if iid in seen:
             continue
@@ -359,6 +427,7 @@ def fetch_missing_item_meta(
             if len(jobs) >= max_priority:
                 break
 
+    # 3) Allgemeiner AH-Katalog Backfill
     cat_added = 0
     for iid in catalog_ids:
         if iid in seen or iid in existing_map:
@@ -646,6 +715,25 @@ def walk_qty_vwap(tiers: list, want_qty: int, min_unit_price: int = 1) -> tuple:
     return got, avg_p, max_p
 
 
+def resolve_vendor_unit_cost(fallback_cost: int, api_pp: int, api_pq: int, sell_price: int) -> int:
+    """Ermittelt den exakten neutralen NPC-Stueckpreis aus Blizzard-API (mit Stack-Pruefung)."""
+    if api_pp > 0:
+        pq = max(1, api_pq)
+        if pq > 1:
+            per_unit = int(round(api_pp / pq))
+            if sell_price > 0:
+                if per_unit >= sell_price * 2:
+                    return per_unit
+                if sell_price * 2 <= api_pp <= max(sell_price * 10, fallback_cost * 5):
+                    return api_pp
+            elif per_unit > 0:
+                return per_unit
+        else:
+            if sell_price <= 0 or (sell_price <= api_pp <= max(sell_price * 10, fallback_cost * 5)):
+                return api_pp
+    return fallback_cost
+
+
 def select_diversified_pool(candidates: list, max_total: int = 240) -> list:
     if len(candidates) <= max_total:
         return sorted(candidates, key=lambda x: x["score"], reverse=True)
@@ -928,10 +1016,9 @@ def build_vendor_flips(
     v1_valid_ids: set,
     v1_hours: float,
 ) -> list:
-    """Berechnet Margen fuer kuratierte Allianz-NPC-Items (AH-Naehe & Hauptstadt)."""
     results = []
 
-    for item_id, (fallback_cost, zone, npc_hint) in VENDOR_CATALOG.items():
+    for item_id, (fallback_cost, cities_dict) in VENDOR_CATALOG.items():
         h_raw = hist_by_item.get(item_id, [])
         cur_row = latest_map.get(item_id)
         if not cur_row and not h_raw:
@@ -942,12 +1029,7 @@ def build_vendor_flips(
         name, sell_price, quality, item_class, icon_url, api_pp, api_pq = vm
         clean_icon = "" if icon_url == "NONE" else icon_url
 
-        # Exakter NPC-Stueckpreis: Live-API nur nutzen, wenn plausibel (kein Stack-Bug)
-        vendor_cost = fallback_cost
-        if api_pp > 0:
-            cand = int(round(api_pp / max(1, api_pq)))
-            if cand > 0 and (sell_price <= 0 or cand <= max(sell_price * 6, fallback_cost * 2)):
-                vendor_cost = cand
+        vendor_cost = resolve_vendor_unit_cost(fallback_cost, api_pp, api_pq, sell_price)
         if vendor_cost <= 0:
             continue
 
@@ -964,7 +1046,6 @@ def build_vendor_flips(
         if cur_row:
             cur_min, cur_p10, cur_p25, _, cur_qty, cur_cnt, cur_bottom_qty, _ = cur_row[1:]
             ref_now = calc_ref_price(cur_p10, cur_p25, cur_cnt)
-            # Konservativer VK: wenn mind. 3 Stk am Floor stehen, muss man cur_min unterbieten
             sell_est = cur_min if (cur_bottom_qty >= 3 or cur_cnt < 3) else min(ref_now, max(cur_min, fair_value or ref_now))
             if len(h) >= 6 and fair_value > 0:
                 sell_est = min(sell_est, int(fair_value * 1.15))
@@ -992,13 +1073,12 @@ def build_vendor_flips(
             slot_prices[(wd, (hr // 4) * 4)].append(calc_ref_price(r[3], r[4], r[7]))
         slot_medians = {k: int(statistics.median(v)) for k, v in slot_prices.items()}
         if slot_medians:
-            best_buy_key = min(slot_medians, key=slot_medians.get)
             best_sell_key = max(slot_medians, key=slot_medians.get)
-            best_buy_win = f"{WEEKDAYS_DE[best_buy_key[0]]} {best_buy_key[1]:02d}-{best_buy_key[1]+4:02d}h"
             best_sell_win = f"{WEEKDAYS_DE[best_sell_key[0]]} {best_sell_key[1]:02d}-{best_sell_key[1]+4:02d}h"
         else:
-            best_buy_win, best_sell_win = "Jederzeit (NPC)", "-"
+            best_sell_win = "-"
 
+        default_city = cities_dict.get("sw") or next(iter(cities_dict.values()))
         tiers = order_books.get(item_id, [])[:8]
         history_export = [
             [snap_meta[r[0]][0], r[2], calc_ref_price(r[3], r[4], r[7]), r[5], r[6]]
@@ -1017,8 +1097,9 @@ def build_vendor_flips(
                 "ref_label": ref_label,
                 "vendor_cost": vendor_cost,
                 "buy_now": vendor_cost,
-                "vendor_zone": zone,
-                "vendor_npc": npc_hint,
+                "vendor_zone": default_city["zone"],
+                "vendor_npc": default_city["npc"],
+                "cities": cities_dict,
                 "out_of_stock": out_of_stock,
                 "cur_min": cur_min,
                 "ref_now": ref_now,
@@ -1047,6 +1128,16 @@ def build_vendor_flips(
 
     results.sort(key=lambda x: (x["est_daily_profit"], x["net_profit"]), reverse=True)
     return results
+
+
+def load_vendor_map(cur: sqlite3.Cursor) -> dict:
+    return {
+        row[0]: (row[1], row[2], row[3], row[4] or "", row[5] or "", row[6] or 0, row[7] or 1)
+        for row in cur.execute(
+            "SELECT item_id, name, sell_price, quality, item_class, icon_url, "
+            "COALESCE(purchase_price, 0), COALESCE(purchase_quantity, 1) FROM item_meta"
+        )
+    }
 
 
 def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> None:
@@ -1117,14 +1208,7 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         hist_by_item[r[1]].append(r)
         total_market_sold += r[8]
 
-    vendor_map = {
-        row[0]: (row[1], row[2], row[3], row[4] or "", row[5] or "", row[6] or 0, row[7] or 1)
-        for row in cur.execute(
-            "SELECT item_id, name, sell_price, quality, item_class, icon_url, "
-            "COALESCE(purchase_price, 0), COALESCE(purchase_quantity, 1) FROM item_meta"
-        )
-    }
-
+    vendor_map = load_vendor_map(cur)
     is_collecting = len(snaps) < 2 or total_market_sold == 0
     candidates = []
 
@@ -1354,29 +1438,30 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
             snaps_in_48h, v2_valid_ids, v2_hours, v1_valid_ids, v1_hours, max_total=150,
         )
     )
+
+    # Metadaten inkl. exakter API-Kaufpreise VOR dem NPC-Export nachladen
+    priority_ids = [c["item_id"] for c in top] + [c["item_id"] for c in cyclic_top]
+    fetch_missing_item_meta(
+        conn, token,
+        priority_ids=priority_ids,
+        catalog_ids=all_latest_ids,
+        vendor_ids=set(VENDOR_CATALOG.keys()),
+    )
+
+    vendor_map = load_vendor_map(cur)
+    for bucket in (top, cyclic_top):
+        for c in bucket:
+            vm = vendor_map.get(c["item_id"])
+            if vm:
+                c["name"] = vm[0]
+                c["quality"] = vm[2]
+                c["item_class"] = vm[3] or ""
+                c["icon_url"] = "" if vm[4] == "NONE" else (vm[4] or "")
+
     vendor_flips = build_vendor_flips(
         latest_map, hist_by_item, snap_meta, vendor_map, order_books,
         v2_valid_ids, v2_hours, v1_valid_ids, v1_hours,
     )
-
-    priority_ids = (
-        [c["item_id"] for c in top]
-        + [c["item_id"] for c in cyclic_top]
-        + list(VENDOR_CATALOG.keys())
-    )
-    fetch_missing_item_meta(conn, token, priority_ids=priority_ids, catalog_ids=all_latest_ids)
-
-    for bucket in (top, cyclic_top, vendor_flips):
-        for c in bucket:
-            row = cur.execute(
-                "SELECT name, quality, item_class, icon_url FROM item_meta WHERE item_id = ?",
-                (c["item_id"],),
-            ).fetchone()
-            if row:
-                c["name"] = row[0]
-                c["quality"] = row[1]
-                c["item_class"] = row[2] or ""
-                c["icon_url"] = "" if row[3] == "NONE" else (row[3] or "")
 
     named_items_cnt = cur.execute(
         "SELECT COUNT(*) FROM item_meta WHERE name NOT LIKE 'Item #%'"
