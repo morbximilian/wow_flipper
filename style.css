@@ -995,3 +995,54 @@ tbody tr.active { background: linear-gradient(90deg, rgba(200, 155, 60, 0.18), r
   .chart-tooltip { top: 8px; left: 8px !important; right: auto !important; min-width: 170px; font-size: 0.74rem; }
   .action-row { font-size: 0.82rem; }
 }
+
+/* NPC-Standort-Badges & Orderbuch-Kaufstaffel */
+.st-ah { background: rgba(52, 211, 105, 0.16); color: var(--green); border: 1px solid rgba(52, 211, 105, 0.42); }
+.st-city { background: rgba(88, 180, 255, 0.15); color: var(--blue); border: 1px solid rgba(88, 180, 255, 0.4); }
+.st-empty { background: rgba(255, 209, 0, 0.18); color: var(--gold); border: 1px solid rgba(255, 209, 0, 0.48); margin-left: 4px; }
+
+.book-wrap {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--border);
+}
+
+.book-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 185px;
+  overflow-y: auto;
+}
+
+.book-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: var(--inset);
+  border: 1px solid rgba(58, 49, 34, 0.65);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.book-row.book-buy {
+  border-color: rgba(52, 211, 105, 0.45);
+  background: rgba(52, 211, 105, 0.08);
+}
+
+.book-row.book-dim { opacity: 0.58; }
+.book-take { color: var(--green); font-weight: 700; white-space: nowrap; }
+.book-avail { color: var(--muted); white-space: nowrap; }
+
+.npc-note {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: rgba(88, 180, 255, 0.09);
+  border: 1px solid rgba(88, 180, 255, 0.3);
+  color: #cfeaff;
+  font-size: 0.82rem;
+}
