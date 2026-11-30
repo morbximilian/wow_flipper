@@ -13,14 +13,14 @@ const WEEKDAYS_DE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const PRESETS = {
   balanced: {
     label: 'Ausgewogen (C)',
-    desc: 'Kalibrierte Strategie mit 150g Positionslimit, Preisband-Einstieg und Fokus auf Rendite sowie Umschlag.',
+    desc: 'Kalibrierte Strategie mit 150g Positionslimit, Orderbuch-VWAP und Fokus auf Rendite sowie Umschlag.',
     weights: { roi: 25, flip: 25, discount: 20, volume: 15, profit: 15 },
     halfGold: 3.0, penaltyMult: 1.0, maxInvest: 150,
     filters: { cat: '', minScore: '25', minProfit: '', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
   },
   low_budget: {
     label: 'Kleines Budget',
-    desc: 'Günstige Flips bis 5g Stückpreis (max. 25g pro Position) mit Fokus auf ROI und schnellen Verkauf.',
+    desc: 'Günstige Flips bis 5g Ø-EK (max. 25g pro Position) mit Fokus auf ROI und schnellen Verkauf.',
     weights: { roi: 35, flip: 30, discount: 20, volume: 10, profit: 5 },
     halfGold: 0.5, penaltyMult: 1.0, maxInvest: 25,
     filters: { cat: '', minScore: '20', minProfit: '', minFlip: '10', maxGold: '5', hideBait: true, safeOnly: false }
@@ -62,6 +62,7 @@ let DATA = null;
 let ACTIVE_TAB = 'flips';
 let SELECTED_ID = null;
 let SELECTED_CYCLE_ID = null;
+let SELECTED_VENDOR_ID = null;
 let SELECTED_MARKET_ID = null;
 let CURRENT_DETAIL_ITEM = null;
 
@@ -172,10 +173,78 @@ function getNormalizedWeights() {
 }
 
 function getEffectiveQty(item) {
+  if (item.mode === 'vendor') return item.est_daily_qty || item.rec_qty || 1;
   const base = item.base_rec_qty || item.rec_qty || 1;
   const unitPrice = item.mode === 'cycle' ? (item.target_buy || item.buy_now) : item.buy_now;
   if (CONFIG.maxInvest >= 525 || !unitPrice) return base;
   return Math.max(1, Math.min(base, Math.floor((CONFIG.maxInvest * 10000) / unitPrice)));
+}
+
+/* === LIVE ORDERBUCH-SIMULATION (VWAP & KAUFSTAFFEL) === */
+function simulateLiveOrderBook(item) {
+  const budget = CONFIG.maxInvest >= 525 ? Infinity : CONFIG.maxInvest * 10000;
+  const maxQty = Math.max(1, item.base_rec_qty || item.rec_qty || 1);
+  const netProceeds = (item.target_sell || 0) * (1 - AH_CUT) - (item.est_deposit || 0);
+
+  if (!Array.isArray(item.book) || !item.book.length) {
+    const qty = getEffectiveQty(item);
+    const avgBuy = item.buy_now || 0;
+    const netProfit = Math.round(netProceeds - avgBuy);
+    const netRoi = avgBuy > 0 ? (netProfit / avgBuy) * 100 : 0;
+    return {
+      bought: qty,
+      avgBuy,
+      maxBuy: item.max_buy || avgBuy,
+      totalCost: avgBuy * qty,
+      totalAvail: item.bottom_qty || qty,
+      netProfit,
+      netRoi: Math.round(netRoi * 10) / 10,
+      tiers: [],
+      canAfford: avgBuy > 0 && avgBuy <= budget
+    };
+  }
+
+  let bought = 0, cost = 0, maxBuy = 0, totalAvail = 0;
+  const tiers = [];
+  for (const row of item.book) {
+    const price = Number(row[0] || 0);
+    const qty = Number(row[1] || 0);
+    if (price <= 0 || qty <= 0) continue;
+    totalAvail += qty;
+    const remQty = maxQty - bought;
+    const remBudget = budget === Infinity ? Infinity : budget - cost;
+    let take = 0;
+    if (remQty > 0 && remBudget >= price) {
+      take = Math.min(qty, remQty, budget === Infinity ? qty : Math.floor(remBudget / price));
+    }
+    if (take > 0) {
+      bought += take;
+      cost += take * price;
+      maxBuy = price;
+    }
+    tiers.push({ price, qty, take });
+  }
+
+  if (bought === 0) {
+    const p0 = Number(item.book[0][0] || item.buy_now || 0);
+    const netProfit = Math.round(netProceeds - p0);
+    return {
+      bought: 0,
+      avgBuy: p0,
+      maxBuy: p0,
+      totalCost: 0,
+      totalAvail,
+      netProfit,
+      netRoi: p0 > 0 ? Math.round((netProfit / p0) * 1000) / 10 : 0,
+      tiers,
+      canAfford: false
+    };
+  }
+
+  const avgBuy = Math.round(cost / bought);
+  const netProfit = Math.round(netProceeds - avgBuy);
+  const netRoi = avgBuy > 0 ? Math.round((netProfit / avgBuy) * 1000) / 10 : 0;
+  return { bought, avgBuy, maxBuy, totalCost: cost, totalAvail, netProfit, netRoi, tiers, canAfford: true };
 }
 
 function computeCycleScore(item) {
@@ -216,16 +285,20 @@ function computeCycleScore(item) {
   return { mode: 'cycle', score: Math.round(score * 10) / 10, rawScore, totalPenalty, factors, penalties, isCollecting: false, effQty, totalProfitCopper };
 }
 
-function computeItemScore(item) {
+function computeItemScore(item, bookSim = null) {
   if (item.mode === 'cycle') return computeCycleScore(item);
 
+  const sim = bookSim || simulateLiveOrderBook(item);
   const nw = getNormalizedWeights();
-  const effQty = getEffectiveQty(item);
-  const totalProfitCopper = (item.net_profit || 0) * effQty;
+  const effQty = Math.max(1, sim.bought || getEffectiveQty(item));
+  const buyNow = sim.avgBuy || item.buy_now || 0;
+  const netProfit = sim.netProfit !== undefined ? sim.netProfit : (item.net_profit || 0);
+  const netRoiPct = sim.netRoi !== undefined ? sim.netRoi : (item.net_roi_pct || 0);
+  const totalProfitCopper = netProfit * effQty;
   const totalProfitG = Math.max(0, totalProfitCopper) / 10000;
   const turnover = (item.flip_rate_pct || 0) / 100;
-  const roi = Math.max(0, item.net_roi_pct || 0);
-  const discountPct = item.fair_value > 0 ? ((item.fair_value - item.buy_now) / item.fair_value) * 100 : 0;
+  const roi = Math.max(0, netRoiPct);
+  const discountPct = item.fair_value > 0 ? ((item.fair_value - buyNow) / item.fair_value) * 100 : 0;
   const posDiscount = Math.max(0, discountPct);
   const dailySold = item.daily_sold_est || 0;
   const isCollecting = DATA && DATA.status === 'collecting';
@@ -238,7 +311,7 @@ function computeItemScore(item) {
   }
 
   const factors = [
-    { name: 'Netto-ROI', max: er, pts: er * sat(roi, 20.0), valText: `${fmtNum(item.net_roi_pct || 0, 1)} %`, math: `${fmtNum(er, 1)} × ${fmtNum(roi, 1)} / (${fmtNum(roi, 1)} + 20,0)` },
+    { name: 'Netto-ROI (auf realem Ø-EK)', max: er, pts: er * sat(roi, 20.0), valText: `${fmtNum(netRoiPct, 1)} %`, math: `${fmtNum(er, 1)} × ${fmtNum(roi, 1)} / (${fmtNum(roi, 1)} + 20,0)` },
     { name: 'Tägliche Flip-Rate', max: ef, pts: ef * sat(turnover, 0.20), valText: `${fmtNum(item.flip_rate_pct || 0, 1)} % / Tag`, math: `${fmtNum(ef, 1)} × ${fmtNum(turnover, 2)} / (${fmtNum(turnover, 2)} + 0,20)` },
     { name: `Fair-Value-Rabatt (${item.ref_label || 'P10/P25'})`, max: ed, pts: ed * sat(posDiscount, 15.0), valText: `${fmtNum(discountPct, 1)} %`, math: `${fmtNum(ed, 1)} × ${fmtNum(posDiscount, 1)} / (${fmtNum(posDiscount, 1)} + 15,0)` },
     { name: 'Tagesvolumen', max: ev, pts: ev * sat(dailySold, 12.0), valText: `~${fmtNum(dailySold, 1)} Verkäufe / Tag`, math: `${fmtNum(ev, 1)} × ${fmtNum(dailySold, 1)} / (${fmtNum(dailySold, 1)} + 12,0)` },
@@ -251,8 +324,31 @@ function computeItemScore(item) {
     return { code, pts: info.pts > 0 ? Math.round(info.pts * CONFIG.penaltyMult * 10) / 10 : 0, desc: info.desc };
   });
   const totalPenalty = penalties.reduce((s, p) => s + p.pts, 0);
-  const score = (item.net_profit || 0) <= 0 ? 0 : Math.max(1.0, Math.min(isCollecting ? 65.0 : 99.0, rawScore - totalPenalty));
-  return { mode: 'live', score: Math.round(score * 10) / 10, rawScore, totalPenalty, factors, penalties, isCollecting, effQty, totalProfitCopper };
+  const score = netProfit <= 0 ? 0 : Math.max(1.0, Math.min(isCollecting ? 65.0 : 99.0, rawScore - totalPenalty));
+  return { mode: 'live', score: Math.round(score * 10) / 10, rawScore, totalPenalty, factors, penalties, isCollecting, effQty, totalProfitCopper, buyNow, netProfit };
+}
+
+function computeVendorMetrics(item) {
+  const honored = document.getElementById('vHonored')?.checked ?? true;
+  const baseCost = item.vendor_cost || item.buy_now || 0;
+  const effCost = honored ? Math.max(1, Math.round(baseCost * 0.90)) : baseCost;
+  const sellEst = item.target_sell || 0;
+  const estDep = item.est_deposit || 0;
+  const netProfit = Math.round(sellEst * (1 - AH_CUT) - effCost - estDep);
+  const netRoi = effCost > 0 ? Math.round((netProfit / effCost) * 1000) / 10 : 0;
+  const dailyQty = item.est_daily_qty || item.rec_qty || 1;
+  const dailyProfit = netProfit * dailyQty;
+  return {
+    ...item,
+    mode: 'vendor',
+    honored,
+    eff_cost: effCost,
+    buy_now: effCost,
+    net_profit: netProfit,
+    net_roi_pct: netRoi,
+    eff_qty: dailyQty,
+    est_daily_profit: dailyProfit
+  };
 }
 
 function saveConfig() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(CONFIG)); } catch (_) {} }
@@ -357,16 +453,20 @@ function switchTab(tab) {
   ACTIVE_TAB = tab;
   document.getElementById('viewFlips').classList.toggle('hidden', tab !== 'flips');
   document.getElementById('viewCycles').classList.toggle('hidden', tab !== 'cycles');
+  document.getElementById('viewVendor').classList.toggle('hidden', tab !== 'vendor');
   document.getElementById('viewMarket').classList.toggle('hidden', tab !== 'market');
   document.getElementById('tabBtnFlips').classList.toggle('active', tab === 'flips');
   document.getElementById('tabBtnCycles').classList.toggle('active', tab === 'cycles');
+  document.getElementById('tabBtnVendor').classList.toggle('active', tab === 'vendor');
   document.getElementById('tabBtnMarket').classList.toggle('active', tab === 'market');
   if (tab === 'flips') render();
   else if (tab === 'cycles') renderCycles();
+  else if (tab === 'vendor') renderVendor();
 }
 
 function populateCategories(selId, items) {
   const sel = document.getElementById(selId);
+  if (!sel) return;
   const prev = sel.value;
   const classes = [...new Set(items.map(x => x.item_class).filter(Boolean))].sort();
   sel.innerHTML = '<option value="">Alle Kategorien</option><option value="__CONSUMABLES_CRAFT__">Verbrauchsgüter & Handwerk</option>' +
@@ -401,15 +501,18 @@ async function loadData() {
     populateCategories('fClass', DATA.flips || []);
     populateCategories('cClass', DATA.cyclic_flips || []);
     document.getElementById('tabCountCycles').textContent = (DATA.cyclic_flips || []).length;
+    const profVendor = (DATA.vendor_flips || []).map(computeVendorMetrics).filter(x => x.net_profit > 0).length;
+    document.getElementById('tabCountVendor').textContent = profVendor;
 
     render();
     if (ACTIVE_TAB === 'cycles') renderCycles();
+    else if (ACTIVE_TAB === 'vendor') renderVendor();
   } catch (err) {
     document.getElementById('metaLine').textContent = `flips_export.json konnte nicht geladen werden (${err.message}).`;
   }
 }
 
-/* === TAB 1: LIVE-SIGNALE === */
+/* === TAB 1: LIVE-SIGNALE (ORDERBUCH-VWAP) === */
 function getFiltered() {
   if (!DATA || !DATA.flips) return [];
   const q = document.getElementById('fSearch').value.trim().toLowerCase();
@@ -420,27 +523,39 @@ function getFiltered() {
   const minFlip = Number(document.getElementById('fFlip').value) || 0;
   const maxGoldRaw = document.getElementById('fMaxGold').value;
   const maxUnitC = maxGoldRaw !== '' ? Number(maxGoldRaw) * 10000 : Infinity;
-  const maxPosC = CONFIG.maxInvest >= 525 ? Infinity : CONFIG.maxInvest * 10000;
   const hideBait = document.getElementById('fHideBait').checked;
   const safeOnly = document.getElementById('fSafeOnly').checked;
   const sortKey = document.getElementById('fSort').value;
 
   return DATA.flips.map(x => {
-    const item = { ...x, mode: 'live' };
-    const calc = computeItemScore(item);
-    return { ...item, live_score: calc.score, eff_qty: calc.effQty, _calc: calc };
+    const baseItem = { ...x, mode: 'live' };
+    const sim = simulateLiveOrderBook(baseItem);
+    const calc = computeItemScore(baseItem, sim);
+    return {
+      ...baseItem,
+      buy_now: sim.avgBuy,
+      max_buy: sim.maxBuy,
+      net_profit: sim.netProfit,
+      net_roi_pct: sim.netRoi,
+      bottom_qty: sim.totalAvail,
+      eff_qty: sim.bought,
+      live_score: calc.score,
+      _book: sim,
+      _calc: calc
+    };
   }).filter(x => {
+    if (!x._book.canAfford || x.eff_qty <= 0 || x.net_profit <= 0) return false;
     if (q && !x.name.toLowerCase().includes(q) && !String(x.item_id).includes(q)) return false;
     if (cat === '__CONSUMABLES_CRAFT__' ? !isConsumableOrCraft(x.item_class) : (cat && x.item_class !== cat)) return false;
     if (x.live_score < minScore || x.net_profit < minProfitC || x.flip_rate_pct < minFlip) return false;
-    if (x.buy_now > maxUnitC || x.buy_now > maxPosC) return false;
+    if (x.buy_now > maxUnitC) return false;
     if (hideBait && (x.flags || []).includes('BAIT')) return false;
     if (safeOnly && (x.flags || []).length > 0) return false;
     return true;
   }).sort((a, b) => {
     if (sortKey === 'score') return b.live_score - a.live_score;
     if (sortKey === 'total_profit') return (b.net_profit * b.eff_qty) - (a.net_profit * a.eff_qty);
-    return b[sortKey] - a[sortKey];
+    return (b[sortKey] || 0) - (a[sortKey] || 0);
   });
 }
 
@@ -451,7 +566,7 @@ function render() {
   if (ACTIVE_TAB === 'flips') {
     document.getElementById('kCountLbl').textContent = 'Aktive Flip-Treffer';
     document.getElementById('kTopLbl').textContent = 'Bester Score (aktiv)';
-    document.getElementById('kAvgLbl').textContent = 'Ø Netto-ROI (gefiltert)';
+    document.getElementById('kAvgLbl').textContent = 'Ø Netto-ROI (VWAP)';
     document.getElementById('kCount').textContent = list.length;
     document.getElementById('kTopScore').textContent = list.length ? list[0].live_score.toFixed(1) : '-';
     const avgRoi = list.length ? list.reduce((s, x) => s + x.net_roi_pct, 0) / list.length : 0;
@@ -468,6 +583,9 @@ function render() {
   tbody.innerHTML = list.map(x => {
     const flagsHtml = (x.flags || []).map(f => `<span class="flag">${esc(f)}</span>`).join('');
     const tot = x.net_profit * x.eff_qty;
+    const maxHint = x.max_buy && x.max_buy > x.buy_now
+      ? `bis ${fmtGoldPlain(x.max_buy)}`
+      : `${x.bottom_qty || x.eff_qty} Stk im Buch`;
     return `
       <tr class="${x.item_id === SELECTED_ID ? 'active' : ''}" onclick="selectItem(${x.item_id})">
         <td class="col-score">
@@ -481,7 +599,9 @@ function render() {
             ${x.item_class ? `<span class="item-cat">${esc(x.item_class)}</span>` : ''}
           </div></div>
         </td>
-        <td class="num col-metric" data-label="Kauf jetzt">${fmtGoldHtml(x.buy_now)}</td>
+        <td class="num col-metric" data-label="Ø-EK (bis Max)">
+          ${fmtGoldHtml(x.buy_now)}<span class="subval">${maxHint}</span>
+        </td>
         <td class="num col-metric" data-label="Ziel-VK">${fmtGoldHtml(x.target_sell)}</td>
         <td class="num col-metric" data-label="Netto / Stk" style="color:var(--green)">
           ${fmtGoldHtml(x.net_profit)}<span class="subval">×${x.eff_qty}: +${fmtGoldPlain(tot)}</span>
@@ -556,7 +676,7 @@ function renderCycles() {
 
   const tbody = document.getElementById('cyclesTbody');
   if (!DATA || !Array.isArray(DATA.cyclic_flips)) {
-    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px">Zyklus-Daten noch nicht in flips_export.json vorhanden — bitte GitHub-Actions-Workflow einmal ausführen.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px">Zyklus-Daten noch nicht vorhanden — bitte Workflow einmal ausführen.</td></tr>';
     return;
   }
   if (!list.length) {
@@ -565,13 +685,14 @@ function renderCycles() {
   }
 
   document.getElementById('cyclesListInfo').textContent =
-    `${list.length} Zyklus-Items (${readyNow} aktuell in der Kaufzone ≤ +5 %). Zeile anklicken für Details.`;
+    `${list.length} Zyklus-Items (${readyNow} real kaufbar in Zielzone ≤ +5 %). Zeile anklicken für Orderbuch & Chart.`;
 
   if (!SELECTED_CYCLE_ID || !list.some(x => x.item_id === SELECTED_CYCLE_ID)) SELECTED_CYCLE_ID = list[0].item_id;
 
   tbody.innerHTML = list.map(x => {
     const flagsHtml = (x.flags || []).map(f => `<span class="flag">${esc(f)}</span>`).join('');
     const st = cycleStatusInfo(x);
+    const availTxt = x.live_avail_qty > 0 ? ` (${x.live_avail_qty} Stk)` : '';
     return `
       <tr class="${x.item_id === SELECTED_CYCLE_ID ? 'active' : ''}" onclick="selectCycleItem(${x.item_id})">
         <td class="col-score">
@@ -585,9 +706,9 @@ function renderCycles() {
             ${x.item_class ? `<span class="item-cat">${esc(x.item_class)}</span>` : ''}
           </div></div>
         </td>
-        <td class="col-metric" data-label="Status / Aktuell">
+        <td class="col-metric" data-label="Status / Real-Ø-EK">
           <span class="status-pill ${st.cls}">${st.label}</span>
-          <span class="subval">Akt: ${fmtGoldPlain(x.cur_buy)}</span>
+          <span class="subval">Ø ${fmtGoldPlain(x.cur_buy)}${availTxt}</span>
         </td>
         <td class="num col-metric" data-label="Ziel-Kauf">${fmtGoldHtml(x.target_buy)}</td>
         <td class="num col-metric" data-label="Ziel-VK">${fmtGoldHtml(x.target_sell)}</td>
@@ -608,7 +729,103 @@ function renderCycles() {
 
 function selectCycleItem(id) { SELECTED_CYCLE_ID = id; renderCycles(); }
 
-/* === TAB 3: KOMPLETTER MARKT (SQL.JS LIVE-DB) === */
+/* === TAB 3: NPC-HANDEL (VENDOR-TO-AH) === */
+function getFilteredVendor() {
+  const raw = DATA && Array.isArray(DATA.vendor_flips) ? DATA.vendor_flips : [];
+  const q = document.getElementById('vSearch').value.trim().toLowerCase();
+  const zone = document.getElementById('vZone').value;
+  const minSold = Number(document.getElementById('vMinSold').value) || 0;
+  const profitOnly = document.getElementById('vProfitOnly').checked;
+  const sortKey = document.getElementById('vSort').value;
+
+  return raw.map(computeVendorMetrics).filter(x => {
+    if (q && !x.name.toLowerCase().includes(q) && !String(x.item_id).includes(q) && !(x.vendor_npc || '').toLowerCase().includes(q)) return false;
+    if (zone && x.vendor_zone !== zone) return false;
+    if ((x.daily_sold_est || 0) < minSold) return false;
+    if (profitOnly && x.net_profit <= 0) return false;
+    return true;
+  }).sort((a, b) => {
+    if (sortKey === 'daily_profit') return b.est_daily_profit - a.est_daily_profit;
+    if (sortKey === 'vendor_cost') return a.eff_cost - b.eff_cost;
+    return (b[sortKey] || 0) - (a[sortKey] || 0);
+  });
+}
+
+function renderVendor() {
+  const list = getFilteredVendor();
+  const allProf = (DATA?.vendor_flips || []).map(computeVendorMetrics).filter(x => x.net_profit > 0).length;
+  document.getElementById('tabCountVendor').textContent = allProf;
+
+  if (ACTIVE_TAB === 'vendor') {
+    document.getElementById('kCountLbl').textContent = 'NPC-Treffer (gefiltert)';
+    document.getElementById('kTopLbl').textContent = 'Bester pot. Tagesgewinn';
+    document.getElementById('kAvgLbl').textContent = 'Ø NPC-ROI (gefiltert)';
+    document.getElementById('kCount').textContent = list.length;
+    const topDaily = list.length ? Math.max(...list.map(x => x.est_daily_profit)) : 0;
+    document.getElementById('kTopScore').textContent = list.length ? fmtGoldPlain(topDaily) : '-';
+    const avgRoi = list.length ? list.reduce((s, x) => s + x.net_roi_pct, 0) / list.length : 0;
+    document.getElementById('kAvgRoi').textContent = list.length ? `${avgRoi.toFixed(0)} %` : '-';
+  }
+
+  const tbody = document.getElementById('vendorTbody');
+  if (!DATA || !Array.isArray(DATA.vendor_flips)) {
+    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px">NPC-Daten noch nicht in flips_export.json vorhanden — bitte Workflow einmal ausführen.</td></tr>';
+    return;
+  }
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px">Keine NPC-Items passen zu den aktuellen Filtern.</td></tr>';
+    return;
+  }
+
+  const ahNearCnt = list.filter(x => x.vendor_zone === 'ah_near').length;
+  document.getElementById('vendorListInfo').textContent =
+    `${list.length} NPC-Items (${ahNearCnt} direkt am AH). Zeile anklicken für Konkurrenz-Orderbuch & Chart.`;
+
+  if (!SELECTED_VENDOR_ID || !list.some(x => x.item_id === SELECTED_VENDOR_ID)) SELECTED_VENDOR_ID = list[0].item_id;
+
+  tbody.innerHTML = list.map(x => {
+    const zoneTag = x.vendor_zone === 'ah_near'
+      ? '<span class="status-pill st-ah">AH-NAH</span>'
+      : '<span class="status-pill st-city">STADT</span>';
+    const emptyTag = x.out_of_stock ? '<span class="status-pill st-empty">LEER</span>' : '';
+    const ahRefTxt = x.out_of_stock
+      ? 'AH leer (Hist.)'
+      : `Min: ${fmtGoldPlain(x.cur_min)}`;
+    return `
+      <tr class="${x.item_id === SELECTED_VENDOR_ID ? 'active' : ''}" onclick="selectVendorItem(${x.item_id})">
+        <td class="col-score">${zoneTag}${emptyTag}</td>
+        <td class="col-item">
+          <div class="item-cell">${iconHtml(x, false)}<div class="item-name-wrap">
+            <div class="item-name-line"><span class="q-${esc(x.quality)}">${esc(x.name)}</span></div>
+            <span class="item-cat">${esc(x.vendor_npc || '')}</span>
+          </div></div>
+        </td>
+        <td class="num col-metric" data-label="NPC-EK">
+          ${fmtGoldHtml(x.eff_cost)}<span class="subval">${x.honored ? 'inkl. -10% Ruf' : 'Neutral'}</span>
+        </td>
+        <td class="num col-metric" data-label="AH-VK">
+          ${fmtGoldHtml(x.target_sell)}<span class="subval">${ahRefTxt}</span>
+        </td>
+        <td class="num col-metric" data-label="Netto / Stk" style="color:${x.net_profit > 0 ? 'var(--green)' : 'var(--red)'}">
+          ${fmtGoldHtml(x.net_profit)}
+        </td>
+        <td class="num col-metric-sm" data-label="ROI">${x.net_roi_pct.toFixed(0)}%</td>
+        <td class="num col-metric" data-label="Pot. Tagesgewinn" style="color:${x.est_daily_profit > 0 ? 'var(--gold)' : 'var(--red)'}">
+          ${fmtGoldHtml(x.est_daily_profit)}<span class="subval">~${x.eff_qty} Stk (${x.daily_sold_est}/Tag)</span>
+        </td>
+        <td class="num col-metric-sm" data-label="AH-Bestand">
+          ${x.out_of_stock ? '<strong style="color:var(--gold)">0 Stk</strong>' : `${x.cur_qty} Stk`}
+          <span class="subval">${x.listing_count || 0} Ang.</span>
+        </td>
+      </tr>`;
+  }).join('');
+
+  if (ACTIVE_TAB === 'vendor') renderDetail(list.find(x => x.item_id === SELECTED_VENDOR_ID));
+}
+
+function selectVendorItem(id) { SELECTED_VENDOR_ID = id; renderVendor(); }
+
+/* === TAB 4: KOMPLETTER MARKT (SQL.JS LIVE-DB) === */
 function loadScriptOnce(src) {
   return new Promise((resolve, reject) => {
     if (window.initSqlJs) return resolve();
@@ -663,6 +880,7 @@ async function initFullMarketDb() {
 
     const flipIds = new Set((DATA?.flips || []).map(x => x.item_id));
     const cycleIds = new Set((DATA?.cyclic_flips || []).map(x => x.item_id));
+    const vendorIds = new Set((DATA?.vendor_flips || []).map(x => x.item_id));
     const itemRes = MARKET_DB.exec(
       `SELECT s.item_id,s.min_unit,s.p10_unit,COALESCE(s.p25_unit,0),s.median_unit,s.total_qty,s.listing_count,COALESCE(s.bottom_qty,0),` +
       `COALESCE(m.name,'Item #'||s.item_id),COALESCE(m.sell_price,0),COALESCE(m.quality,'COMMON'),COALESCE(m.item_class,''),COALESCE(m.icon_url,'') ` +
@@ -673,7 +891,7 @@ async function initFullMarketDb() {
       item_id: r[0], min_unit: r[1], p10_unit: r[2], p25_unit: r[3], median_unit: r[4],
       total_qty: r[5], listing_count: r[6], bottom_qty: r[7], name: r[8], sell_price: r[9],
       quality: r[10], item_class: r[11], icon_url: r[12] === 'NONE' ? '' : r[12],
-      is_flip: flipIds.has(r[0]), is_cycle: cycleIds.has(r[0])
+      is_flip: flipIds.has(r[0]), is_cycle: cycleIds.has(r[0]), is_vendor: vendorIds.has(r[0])
     }));
 
     const namedCount = MARKET_ITEMS.filter(x => !x.name.startsWith('Item #')).length;
@@ -724,6 +942,8 @@ function renderMarketTable() {
       ? '<span class="flag flag-tip" style="margin:0">FLIP</span>'
       : x.is_cycle
       ? '<span class="status-pill st-near">ZYKLUS</span>'
+      : x.is_vendor
+      ? '<span class="status-pill st-ah">NPC</span>'
       : `<span class="sub">#${x.item_id}</span>`;
     return `
       <tr class="${x.item_id === SELECTED_MARKET_ID ? 'active' : ''}" onclick="selectMarketItem(${x.item_id})">
@@ -756,9 +976,14 @@ function selectMarketItem(itemId) {
 function analyzeMarketItemFromDb(itemId) {
   const inFlips = (DATA?.flips || []).find(x => x.item_id === itemId);
   if (inFlips) {
-    const item = { ...inFlips, mode: 'live' };
-    const calc = computeItemScore(item);
-    return { ...item, live_score: calc.score, eff_qty: calc.effQty, _calc: calc, reject_reasons: [] };
+    const baseItem = { ...inFlips, mode: 'live' };
+    const sim = simulateLiveOrderBook(baseItem);
+    const calc = computeItemScore(baseItem, sim);
+    return {
+      ...baseItem, buy_now: sim.avgBuy, max_buy: sim.maxBuy, net_profit: sim.netProfit,
+      net_roi_pct: sim.netRoi, bottom_qty: sim.totalAvail, eff_qty: sim.bought,
+      live_score: calc.score, _book: sim, _calc: calc, reject_reasons: []
+    };
   }
   const inCycles = (DATA?.cyclic_flips || []).find(x => x.item_id === itemId);
   if (inCycles) {
@@ -779,6 +1004,12 @@ function analyzeMarketItemFromDb(itemId) {
     med: r[4], qty: r[5], cnt: r[6], sold: r[7], bq: r[8], suf: r[9]
   })).filter(x => x.snap).sort((a, b) => a.snap.ts - b.snap.ts);
   if (!h.length) return null;
+
+  // Aktuelles Orderbuch direkt aus raw_last_snapshot holen
+  const bookRes = MARKET_DB.exec(
+    `SELECT unit_price, SUM(quantity) FROM raw_last_snapshot WHERE item_id=${Number(itemId)} AND unit_price>0 GROUP BY unit_price ORDER BY unit_price ASC LIMIT 12`
+  );
+  const liveBook = bookRes.length ? bookRes[0].values.map(r => [r[0], r[1]]) : [];
 
   const cur = h[h.length - 1];
   const latestTs = MARKET_CTX.latestTs;
@@ -871,18 +1102,16 @@ function analyzeMarketItemFromDb(itemId) {
   if (netProfit > 0 && estDep > netProfit * 0.25) flags.push('HIGH_DEPOSIT');
   if (targetSell <= buy || netProfit <= 0) reasons.push('Aktuell kein positiver Netto-Gewinn nach 5 % AH-Gebühr und Relist-Deposit.');
   else if (netRoi < 8) reasons.push(`Netto-ROI liegt mit ${fmtNum(netRoi, 1)} % unter dem Minimum von 8 %.`);
-  if (!reasons.length) reasons.push('Erfüllt die Grundkriterien, lag aber außerhalb des Top-Pools.');
+  if (!reasons.length) reasons.push('Im Orderbuch lagen zu wenige günstige Stücke oder das Item lag außerhalb des Top-Pools.');
 
-  let baseQty = Math.max(1, Math.floor(Math.min(cur.qty * 0.25, Math.max(1, dailySold * 0.35))));
-  if (!isBait && cur.bq > 0) baseQty = Math.min(baseQty, cur.bq);
-
+  const baseQty = Math.max(1, Math.floor(Math.min(cur.qty * 0.25, Math.max(1, dailySold * 0.35))));
   const obj = {
     mode: 'live', item_id: itemId, name: metaItem.name, quality: metaItem.quality, item_class: metaItem.item_class,
-    icon_url: metaItem.icon_url, ref_label: refLabel, buy_now: buy, cur_min: cur.min,
+    icon_url: metaItem.icon_url, ref_label: refLabel, buy_now: buy, max_buy: buy, cur_min: cur.min,
     fair_value: fv, target_sell: targetSell, est_deposit: estDep, net_profit: netProfit,
     net_roi_pct: Math.round(netRoi * 10) / 10, daily_sold_est: Math.round(dailySold * 10) / 10,
     flip_rate_pct: Math.round(turn * 1000) / 10, cur_qty: cur.qty, bottom_qty: cur.bq,
-    base_rec_qty: baseQty, rec_qty: baseQty, entry_pct: entryPct, hist_min_p30: p30Min,
+    base_rec_qty: baseQty, rec_qty: baseQty, book: liveBook, entry_pct: entryPct, hist_min_p30: p30Min,
     best_buy_window: fmtWin(bestBuyK), best_sell_window: fmtWin(bestSellK),
     flags, history: h.map(x => [x.snap.ts, x.min, calcRef(x.p10, x.p25, x.cnt), x.med, x.qty]),
     heatmap, reject_reasons: reasons
@@ -891,21 +1120,21 @@ function analyzeMarketItemFromDb(itemId) {
   return { ...obj, live_score: calc.score, eff_qty: calc.effQty, _calc: calc };
 }
 
-/* === SCORE-MODAL === */
+/* === SCORE- & MARGEN-MODAL === */
 function openScoreModalById(itemId, ev) {
   if (ev) ev.stopPropagation();
-  const item = (DATA?.flips || []).find(x => x.item_id === itemId);
+  const item = getFiltered().find(x => x.item_id === itemId);
   if (!item) return;
   if (SELECTED_ID !== itemId) { SELECTED_ID = itemId; render(); }
-  openScoreModalObj({ ...item, mode: 'live' });
+  openScoreModalObj(item);
 }
 
 function openCycleScoreModalById(itemId, ev) {
   if (ev) ev.stopPropagation();
-  const item = (DATA?.cyclic_flips || []).find(x => x.item_id === itemId);
+  const item = getFilteredCycles().find(x => x.item_id === itemId);
   if (!item) return;
   if (SELECTED_CYCLE_ID !== itemId) { SELECTED_CYCLE_ID = itemId; renderCycles(); }
-  openScoreModalObj({ ...item, mode: 'cycle' });
+  openScoreModalObj(item);
 }
 
 function openScoreModalCurrent() {
@@ -913,14 +1142,43 @@ function openScoreModalCurrent() {
 }
 
 function openScoreModalObj(item) {
-  const calc = computeItemScore(item);
+  const ahFee = Math.round((item.target_sell || 0) * AH_CUT);
+  const afterFee = Math.round((item.target_sell || 0) * (1 - AH_CUT));
+
+  if (item.mode === 'vendor') {
+    const v = computeVendorMetrics(item);
+    document.getElementById('scoreModalTitle').innerHTML =
+      `<span class="q-${esc(v.quality)}">${esc(v.name)}</span> <span style="color:var(--muted);font-weight:400">| NPC-Marge</span>`;
+    document.getElementById('scoreModalBody').innerHTML = `
+      <div class="m-strat-bar">
+        <span>Händler: <strong style="color:var(--gold)">${esc(v.vendor_npc)}</strong></span>
+        <span>Ruf-Rabatt: <strong>${v.honored ? '-10 % (Wohlwollend)' : 'Keiner (Neutral)'}</strong></span>
+      </div>
+      <div class="sec-title">Herleitung Netto-Gewinn pro Stück</div>
+      <div class="m-summary" style="margin-top:0">
+        <div class="m-sum-row"><span>Geschätzter AH-Verkaufspreis:</span><span>${fmtGoldHtml(v.target_sell)}</span></div>
+        <div class="m-sum-row"><span>Abzgl. 5 % AH-Gebühr:</span><span style="color:var(--red)">-${fmtGoldHtml(ahFee)}</span></div>
+        <div class="m-sum-row"><span>Auszahlung nach Gebühr:</span><span>${fmtGoldHtml(afterFee)}</span></div>
+        <div class="m-sum-row"><span>Abzgl. NPC-Einkaufspreis:</span><span style="color:var(--red)">-${fmtGoldHtml(v.eff_cost)}</span></div>
+        <div class="m-sum-row"><span>Abzgl. gesch. Relist-Deposit:</span><span style="color:var(--red)">-${fmtGoldHtml(v.est_deposit)}</span></div>
+        <div class="m-sum-row m-sum-total"><span>Netto-Gewinn / Stk (${fmtNum(v.net_roi_pct, 0)} % ROI):</span><span style="color:${v.net_profit > 0 ? 'var(--green)' : 'var(--red)'}">${fmtGoldHtml(v.net_profit)}</span></div>
+      </div>
+      <div class="m-summary">
+        <div class="m-sum-row"><span>Geschätzte AH-Verkäufe gesamt:</span><strong>~${fmtNum(v.daily_sold_est, 1)} Stk / Tag</strong></div>
+        <div class="m-sum-row"><span>Dein konservativer Anteil (~35 %):</span><strong>~${v.eff_qty} Stk / Tag</strong></div>
+        <div class="m-sum-row m-sum-total"><span>Potenzieller Tagesgewinn:</span><span style="color:var(--gold)">${fmtGoldHtml(v.est_daily_profit)}</span></div>
+      </div>`;
+    document.getElementById('scoreModalBackdrop').classList.add('open');
+    return;
+  }
+
+  const calc = item._calc || computeItemScore(item, item._book || null);
   const isCycle = calc.mode === 'cycle';
-  const buyRef = isCycle ? (item.target_buy || item.buy_now) : item.buy_now;
-  const ahFee = Math.round(item.target_sell * 0.05);
-  const afterFee = Math.round(item.target_sell * 0.95);
+  const buyRef = isCycle ? (item.target_buy || item.buy_now) : (calc.buyNow || item.buy_now);
+  const netProfit = isCycle ? item.net_profit : (calc.netProfit ?? item.net_profit);
   const capTxt = CONFIG.maxInvest >= 525 ? 'Unbegrenzt' : `${CONFIG.maxInvest}g`;
   const stratName = isCycle
-    ? 'Zyklus-Watchlist (Variante B · 7T-Zeitverfall)'
+    ? 'Zyklus-Watchlist (Variante B · Volumen-P10)'
     : (PRESETS[CONFIG.presetId] ? PRESETS[CONFIG.presetId].label : 'Benutzerdefiniert');
 
   document.getElementById('scoreModalTitle').innerHTML =
@@ -948,7 +1206,7 @@ function openScoreModalObj(item) {
       <span>Modus: <strong style="color:var(--gold)">${esc(stratName)}</strong></span>
       <span>Positionslimit: <strong>${capTxt}</strong></span>
     </div>
-    <div class="m-note"><strong>Berechnungsprinzip:</strong> Jeder Faktor nutzt die Sättigungskurve <code>Gewicht × x / (x + Halbwert)</code>. Beim Halbwert gibt es exakt 50 % der Punkte.</div>
+    <div class="m-note"><strong>Berechnungsprinzip:</strong> Jeder Faktor nutzt <code>Gewicht × x / (x + Halbwert)</code>. Beim Halbwert gibt es exakt 50 % der Punkte.</div>
     <div class="sec-title">1. Positive Faktoren (max. ${calc.isCollecting ? '65' : '100'} Pkt)</div>
     <div class="factor-list">${factorsHtml}</div>
     <div class="sec-title">2. Warn-Flags & Risikoabzüge</div>
@@ -958,9 +1216,9 @@ function openScoreModalObj(item) {
       <div class="m-sum-row"><span>Ziel-VK (${esc(item.ref_label || 'P10/P25')}):</span><span>${fmtGoldHtml(item.target_sell)}</span></div>
       <div class="m-sum-row"><span>Abzgl. 5 % AH-Gebühr:</span><span style="color:var(--red)">-${fmtGoldHtml(ahFee)}</span></div>
       <div class="m-sum-row"><span>Auszahlung nach Gebühr:</span><span>${fmtGoldHtml(afterFee)}</span></div>
-      <div class="m-sum-row"><span>Abzgl. ${isCycle ? 'Ziel-Kaufpreis (P20-Mix)' : 'Einkaufspreis'}:</span><span style="color:var(--red)">-${fmtGoldHtml(buyRef)}</span></div>
+      <div class="m-sum-row"><span>Abzgl. ${isCycle ? 'Ziel-Kaufpreis (P20-Mix)' : 'realer Orderbuch-Ø-EK'}:</span><span style="color:var(--red)">-${fmtGoldHtml(buyRef)}</span></div>
       <div class="m-sum-row"><span>Abzgl. Relist-Deposit:</span><span style="color:var(--red)">-${fmtGoldHtml(item.est_deposit)}</span></div>
-      <div class="m-sum-row m-sum-total"><span>Netto / Stk (×${calc.effQty}):</span><span style="color:${item.net_profit > 0 ? 'var(--green)' : 'var(--red)'}">${fmtGoldHtml(item.net_profit)} (${fmtGoldPlain(calc.totalProfitCopper)})</span></div>
+      <div class="m-sum-row m-sum-total"><span>Netto / Stk (×${calc.effQty}):</span><span style="color:${netProfit > 0 ? 'var(--green)' : 'var(--red)'}">${fmtGoldHtml(netProfit)} (${fmtGoldPlain(calc.totalProfitCopper)})</span></div>
     </div>
     <div class="m-summary">
       <div class="m-sum-row"><span>Roh-Score:</span><strong>+${fmtNum(calc.rawScore, 1)} Pkt</strong></div>
@@ -976,13 +1234,11 @@ function closeScoreModal(ev) {
 }
 
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeScoreModal(); });
-
-/* Globaler Tap-Outside-Reset, damit Touch-Popups nie hängen bleiben */
 document.addEventListener('touchstart', e => {
   if (ACTIVE_CHART_HIDE && !e.target.closest('.chart-box')) ACTIVE_CHART_HIDE();
 }, { passive: true });
 
-/* === CHART & HEATMAP === */
+/* === CHART, ORDERBUCH-STAFFEL & HEATMAP === */
 function getVisibleHistory(item) {
   const all = (item.history || []).map(p => ({
     ts: p[0], min: p[1], ref: p[2],
@@ -996,11 +1252,16 @@ function getVisibleHistory(item) {
   return { pts, spanDays: (pts[pts.length - 1].ts - pts[0].ts) / 86400 };
 }
 
+function getBuyLineMeta(item) {
+  if (item.mode === 'vendor') return { val: item.eff_cost || item.buy_now || 0, lbl: 'NPC-EK' };
+  if (item.mode === 'cycle') return { val: item.target_buy || item.buy_now || 0, lbl: 'Ziel-Kauf' };
+  return { val: item.buy_now || 0, lbl: 'Ø-EK' };
+}
+
 function buildChartHtml(item) {
   const { pts, spanDays } = getVisibleHistory(item);
   const refLbl = esc(item.ref_label || 'P10/P25');
-  const buyLineVal = item.mode === 'cycle' ? (item.target_buy || item.buy_now) : item.buy_now;
-  const buyLineLbl = item.mode === 'cycle' ? 'Ziel-Kauf' : 'Kauf';
+  const buyMeta = getBuyLineMeta(item);
 
   if (pts.length < 2) {
     return '<div class="sub" style="padding:28px;text-align:center">Preisverlauf erscheint ab 2 unterschiedlichen Snapshots.</div>';
@@ -1008,7 +1269,7 @@ function buildChartHtml(item) {
 
   const w = 960, ht = 290, padL = 70, padR = 20, padT = 18, padB = 30;
   const minTs = pts[0].ts, maxTs = pts[pts.length - 1].ts, tsSpan = Math.max(1, maxTs - minTs);
-  const vals = pts.flatMap(p => [p.min, p.ref]).concat([buyLineVal, item.target_sell].filter(v => v > 0));
+  const vals = pts.flatMap(p => [p.min, p.ref]).concat([buyMeta.val, item.target_sell].filter(v => v > 0));
   const minV = Math.max(0, Math.min(...vals) * 0.93), maxV = Math.max(...vals) * 1.07 || 1;
   const sx = ts => padL + ((ts - minTs) / tsSpan) * (w - padL - padR);
   const sy = v => ht - padB - ((v - minV) / (maxV - minV)) * (ht - padT - padB);
@@ -1033,8 +1294,8 @@ function buildChartHtml(item) {
   const sellLine = item.target_sell > 0
     ? `<line x1="${padL}" y1="${sy(item.target_sell).toFixed(1)}" x2="${w - padR}" y2="${sy(item.target_sell).toFixed(1)}" stroke="#ffd100" stroke-dasharray="5 5" stroke-width="1.4"/>`
     : '';
-  const buyLine = buyLineVal > 0
-    ? `<line x1="${padL}" y1="${sy(buyLineVal).toFixed(1)}" x2="${w - padR}" y2="${sy(buyLineVal).toFixed(1)}" stroke="#34d369" stroke-dasharray="5 5" stroke-width="1.4"/>`
+  const buyLine = buyMeta.val > 0
+    ? `<line x1="${padL}" y1="${sy(buyMeta.val).toFixed(1)}" x2="${w - padR}" y2="${sy(buyMeta.val).toFixed(1)}" stroke="#34d369" stroke-dasharray="5 5" stroke-width="1.4"/>`
     : '';
 
   return `
@@ -1042,8 +1303,8 @@ function buildChartHtml(item) {
       <div class="chart-legend-items">
         <span><i class="leg-dot" style="background:#58b4ff"></i>Marktpreis (${refLbl})</span>
         <span><i class="leg-dot" style="background:#989386"></i>Min-Preis</span>
-        ${item.target_sell > 0 ? `<span><i class="leg-dot" style="background:#ffd100"></i>Ziel-VK (${fmtGoldPlain(item.target_sell)})</span>` : ''}
-        ${buyLineVal > 0 ? `<span><i class="leg-dot" style="background:#34d369"></i>${buyLineLbl} (${fmtGoldPlain(buyLineVal)})</span>` : ''}
+        ${item.target_sell > 0 ? `<span><i class="leg-dot" style="background:#ffd100"></i>${item.mode === 'vendor' ? 'AH-VK' : 'Ziel-VK'} (${fmtGoldPlain(item.target_sell)})</span>` : ''}
+        ${buyMeta.val > 0 ? `<span><i class="leg-dot" style="background:#34d369"></i>${buyMeta.lbl} (${fmtGoldPlain(buyMeta.val)})</span>` : ''}
       </div>
       <span style="font-variant-numeric:tabular-nums">${pts.length} Scans (${fmtNum(spanDays, 1)} Tage)</span>
     </div>
@@ -1077,10 +1338,10 @@ function attachChartHover(item) {
   const { pts } = getVisibleHistory(item);
   if (pts.length < 2) return;
 
-  const buyLineVal = item.mode === 'cycle' ? (item.target_buy || item.buy_now) : item.buy_now;
+  const buyMeta = getBuyLineMeta(item);
   const w = 960, ht = 290, padL = 70, padR = 20, padT = 18, padB = 30;
   const minTs = pts[0].ts, tsSpan = Math.max(1, pts[pts.length - 1].ts - minTs);
-  const vals = pts.flatMap(p => [p.min, p.ref]).concat([buyLineVal, item.target_sell].filter(v => v > 0));
+  const vals = pts.flatMap(p => [p.min, p.ref]).concat([buyMeta.val, item.target_sell].filter(v => v > 0));
   const minV = Math.max(0, Math.min(...vals) * 0.93), maxV = Math.max(...vals) * 1.07 || 1;
   const sx = ts => padL + ((ts - minTs) / tsSpan) * (w - padL - padR);
   const sy = v => ht - padB - ((v - minV) / (maxV - minV)) * (ht - padT - padB);
@@ -1124,33 +1385,69 @@ function attachChartHover(item) {
 
   ACTIVE_CHART_HIDE = hide;
 
-  // Maus (ignoriert synthetische Ghost-Events direkt nach Touch)
   overlay.addEventListener('mousemove', e => {
     if (Date.now() - lastTouchTs < 650) return;
     updateAt(e.clientX);
   });
   overlay.addEventListener('mouseleave', hide);
-
-  // Touch: beim Auflegen & Ziehen anzeigen, beim Loslassen sofort schließen
   overlay.addEventListener('touchstart', e => {
     lastTouchTs = Date.now();
     if (e.touches[0]) updateAt(e.touches[0].clientX);
   }, { passive: true });
-
   overlay.addEventListener('touchmove', e => {
     lastTouchTs = Date.now();
     if (e.touches[0]) updateAt(e.touches[0].clientX);
   }, { passive: true });
+  overlay.addEventListener('touchend', () => { lastTouchTs = Date.now(); hide(); }, { passive: true });
+  overlay.addEventListener('touchcancel', () => { lastTouchTs = Date.now(); hide(); }, { passive: true });
+}
 
-  overlay.addEventListener('touchend', () => {
-    lastTouchTs = Date.now();
-    hide();
-  }, { passive: true });
+function buildOrderBookHtml(item) {
+  if (item.mode === 'live') {
+    const sim = item._book || simulateLiveOrderBook(item);
+    if (!sim.tiers || !sim.tiers.length) return '';
+    const rows = sim.tiers.map(t => `
+      <div class="book-row ${t.take > 0 ? 'book-buy' : 'book-dim'}">
+        <span>${fmtGoldHtml(t.price)} <span class="book-avail">× ${t.qty} Stk im AH</span></span>
+        ${t.take > 0 ? `<span class="book-take">Kaufe ${t.take} Stk</span>` : '<span class="book-avail">Limit erreicht</span>'}
+      </div>`).join('');
+    return `
+      <div class="book-wrap">
+        <div class="sec-title">Orderbuch-Kaufstaffel (real im AH)</div>
+        <div class="book-list">${rows}</div>
+      </div>`;
+  }
 
-  overlay.addEventListener('touchcancel', () => {
-    lastTouchTs = Date.now();
-    hide();
-  }, { passive: true });
+  const rawBook = Array.isArray(item.book) ? item.book : [];
+  if (!rawBook.length) return '';
+
+  if (item.mode === 'cycle') {
+    const zoneCap = Math.round((item.target_buy || 0) * 1.05);
+    const rows = rawBook.map(([price, qty]) => {
+      const inZone = price <= zoneCap;
+      return `
+        <div class="book-row ${inZone ? 'book-buy' : 'book-dim'}">
+          <span>${fmtGoldHtml(price)} <span class="book-avail">× ${qty} Stk</span></span>
+          <span class="${inZone ? 'book-take' : 'book-avail'}">${inZone ? 'In Kaufzone' : 'Über Ziel'}</span>
+        </div>`;
+    }).join('');
+    return `
+      <div class="book-wrap">
+        <div class="sec-title">Aktuelles Orderbuch (Zielzone ≤ ${fmtGoldPlain(zoneCap)})</div>
+        <div class="book-list">${rows}</div>
+      </div>`;
+  }
+
+  const rows = rawBook.map(([price, qty]) => `
+    <div class="book-row">
+      <span>${fmtGoldHtml(price)}</span>
+      <span class="book-avail">${qty} Stk im AH</span>
+    </div>`).join('');
+  return `
+    <div class="book-wrap">
+      <div class="sec-title">Aktuelle Konkurrenz im AH (günstigste Stufen)</div>
+      <div class="book-list">${rows}</div>
+    </div>`;
 }
 
 function buildHeatmap(hm) {
@@ -1194,27 +1491,76 @@ function renderDetail(item) {
   CURRENT_DETAIL_ITEM = item;
 
   const isCycle = item.mode === 'cycle';
-  const effQty = item.eff_qty || getEffectiveQty(item);
-  const liveScore = item.live_score !== undefined ? item.live_score : computeItemScore(item).score;
-  const buyRef = isCycle ? (item.target_buy || item.buy_now) : item.buy_now;
-  const totalInv = (buyRef || 0) * effQty;
-  const totalNet = (item.net_profit || 0) * effQty;
+  const isVendor = item.mode === 'vendor';
   const refLbl = esc(item.ref_label || 'P10/P25');
-  const floorInfo = item.bottom_qty !== undefined ? `${item.bottom_qty} Stk` : '-';
   const classText = item.item_class ? ` · ${esc(item.item_class)}` : '';
   const flagsHtml = (item.flags || []).map(f => `<span class="flag">${esc(f)}</span>`).join('');
   const rejectHtml = item.reject_reasons && item.reject_reasons.length
     ? `<div class="reject-box"><strong>Hinweis (aktuell kein aktiver Flip-Tipp):</strong><ul style="margin:6px 0 0 18px;padding:0">${item.reject_reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>`
     : '';
 
-  let extraRows = '';
-  if (isCycle) {
-    const st = cycleStatusInfo(item);
-    extraRows = `
-      <div class="action-row"><span>Aktueller Preis / Status:</span><span>${fmtGoldHtml(item.cur_buy)} <span class="status-pill ${st.cls}" style="margin-left:6px">${st.label}</span></span></div>
-      <div class="action-row"><span>Abgeschlossene Zyklen:</span><span>${item.cycles_raw}× (7T-Gewicht: ${fmtNum(item.cycles_eff, 1)} · letzte 7T: ${item.recent_cycles}×)</span></div>`;
-  } else if (item.entry_pct !== undefined) {
-    extraRows = `<div class="action-row"><span>Einstiegsband (Historie):</span><span>Perzentil ${fmtNum(item.entry_pct, 0)} % (P30: ${fmtGoldPlain(item.hist_min_p30 || 0)})</span></div>`;
+  let actionBtnHtml = '';
+  let planBoxTitle = 'Item-Daten & Orderbuch-Kaufplan';
+  let planRowsHtml = '';
+
+  if (isVendor) {
+    const v = computeVendorMetrics(item);
+    CURRENT_DETAIL_ITEM = v;
+    const badgeCls = v.net_profit > 0 ? 'b-high' : 'b-low';
+    actionBtnHtml = `<button type="button" class="badge ${badgeCls}" style="padding:7px 12px;font-size:0.84rem" onclick="openScoreModalCurrent()">ROI ${v.net_roi_pct.toFixed(0)} % · Rechnung</button>`;
+    planBoxTitle = 'NPC-Kaufplan & Marge';
+    planRowsHtml = `
+      <div class="npc-note"><strong>Händler-Standort:</strong> ${esc(v.vendor_npc)}</div>
+      <div class="action-row"><span>NPC-Stückpreis (${v.honored ? '-10% Ruf' : 'Neutral'}):</span><span>${fmtGoldHtml(v.eff_cost)}</span></div>
+      <div class="action-row"><span>Geschätzter AH-Verkaufspreis:</span><span>${fmtGoldHtml(v.target_sell)}</span></div>
+      <div class="action-row"><span>Aktueller AH-Min / Fair Value:</span><span>${v.out_of_stock ? '<strong style="color:var(--gold)">AH leer!</strong>' : fmtGoldPlain(v.cur_min)} / ${fmtGoldPlain(v.fair_value)}</span></div>
+      <div class="action-row"><span>Gesch. Relist-Deposit / Stk:</span><span>${fmtGoldHtml(v.est_deposit)}</span></div>
+      <div class="action-row"><span>Netto-Gewinn / Stk (ROI):</span><span style="color:${v.net_profit > 0 ? 'var(--green)' : 'var(--red)'}">${fmtGoldHtml(v.net_profit)} (${v.net_roi_pct.toFixed(0)} %)</span></div>
+      <div class="action-row sep">
+        <span>Pot. Tagesgewinn (~${v.eff_qty} Stk/Tag):</span>
+        <strong style="color:${v.est_daily_profit > 0 ? 'var(--gold)' : 'var(--red)'}">${v.est_daily_profit > 0 ? '+' : ''}${fmtGoldHtml(v.est_daily_profit)}</strong>
+      </div>
+      <div class="action-row"><span>Bestes Verkaufsfenster im AH:</span><span>${esc(v.best_sell_window)}</span></div>`;
+  } else {
+    const effQty = item.eff_qty || getEffectiveQty(item);
+    const liveScore = item.live_score !== undefined ? item.live_score : computeItemScore(item).score;
+    const buyRef = isCycle ? (item.target_buy || item.buy_now) : item.buy_now;
+    const totalInv = (buyRef || 0) * effQty;
+    const totalNet = (item.net_profit || 0) * effQty;
+    actionBtnHtml = `<button type="button" class="badge ${liveScore > 0 ? scoreClass(liveScore) : 'b-neutral'}" style="padding:7px 12px;font-size:0.84rem" onclick="openScoreModalCurrent()">Score ${liveScore.toFixed(1)} · Berechnung</button>`;
+    planBoxTitle = isCycle ? 'Zyklus-Kaufplan (Limit-Einstieg)' : 'Orderbuch-Kaufplan (VWAP)';
+
+    let extraRows = '';
+    if (isCycle) {
+      const st = cycleStatusInfo(item);
+      extraRows = `
+        <div class="action-row"><span>Aktueller Paket-Ø-EK / Status:</span><span>${fmtGoldHtml(item.cur_buy)} <span class="status-pill ${st.cls}" style="margin-left:6px">${st.label}</span></span></div>
+        <div class="action-row"><span>Verfügbar in Zielzone (≤ +5 %):</span><span>${item.live_avail_qty || 0} Stk</span></div>
+        <div class="action-row"><span>Abgeschlossene Zyklen:</span><span>${item.cycles_raw}× (7T-Gew: ${fmtNum(item.cycles_eff, 1)} · letzte 7T: ${item.recent_cycles}×)</span></div>`;
+    } else {
+      const maxBuyRow = item.max_buy ? `<div class="action-row"><span>Kaufe alle Stufen bis max.:</span><strong>${fmtGoldHtml(item.max_buy)}</strong></div>` : '';
+      const bandRow = item.entry_pct !== undefined
+        ? `<div class="action-row"><span>Einstiegsband (Historie):</span><span>Perzentil ${fmtNum(item.entry_pct, 0)} % (P30: ${fmtGoldPlain(item.hist_min_p30 || 0)})</span></div>`
+        : '';
+      extraRows = `
+        <div class="action-row"><span>Verfügbar im kaufbaren Buch:</span><span>${item.bottom_qty || effQty} Stk</span></div>
+        ${maxBuyRow}
+        ${bandRow}`;
+    }
+
+    planRowsHtml = `
+      <div class="action-row"><span>Empfohlene Kaufmenge:</span><strong>${effQty} Stk</strong></div>
+      ${extraRows}
+      <div class="action-row"><span>${isCycle ? 'Ziel-Einkaufspreis (P20-Mix):' : 'Realer Ø-Einkaufspreis / Stk:'}</span><span>${fmtGoldHtml(buyRef)}</span></div>
+      <div class="action-row"><span>Fair Value (${refLbl}):</span><span>${fmtGoldHtml(item.fair_value)}</span></div>
+      <div class="action-row"><span>Ziel-Verkaufspreis / Stk:</span><span>${fmtGoldHtml(item.target_sell)}</span></div>
+      <div class="action-row"><span>Gesch. Relist-Deposit / Stk:</span><span>${fmtGoldHtml(item.est_deposit)}</span></div>
+      <div class="action-row"><span>Netto-Gewinn / Stk (ROI):</span><span style="color:${item.net_profit > 0 ? 'var(--green)' : 'var(--red)'}">${fmtGoldHtml(item.net_profit)} (${Number(item.net_roi_pct || 0).toFixed(1)} %)</span></div>
+      <div class="action-row sep">
+        <span>Gesamt-Invest → Netto-Gewinn:</span>
+        <span>${fmtGoldHtml(totalInv)} → <strong style="color:${totalNet > 0 ? 'var(--green)' : 'var(--red)'}">${totalNet > 0 ? '+' : ''}${fmtGoldHtml(totalNet)}</strong></span>
+      </div>
+      <div class="action-row"><span>Bestes Kauf- / VK-Fenster:</span><span>${esc(item.best_buy_window)} / ${esc(item.best_sell_window)}</span></div>`;
   }
 
   el.innerHTML = `
@@ -1223,13 +1569,11 @@ function renderDetail(item) {
         ${iconHtml(item, true)}
         <div>
           <h2 class="q-${esc(item.quality)}">${esc(item.name)} ${flagsHtml}</h2>
-          <div class="sub">ID #${item.item_id}${classText} · Bestand: ${item.cur_qty || 0} Stk · Verkäufe/Tag: ~${item.daily_sold_est || 0} · Flip-Rate: ${Number(item.flip_rate_pct || 0).toFixed(1)} %</div>
+          <div class="sub">ID #${item.item_id}${classText} · AH-Bestand: ${item.cur_qty || 0} Stk · Verkäufe/Tag: ~${item.daily_sold_est || 0} · Flip-Rate: ${Number(item.flip_rate_pct || 0).toFixed(1)} %</div>
         </div>
       </div>
       <div class="detail-actions">
-        <button type="button" class="badge ${liveScore > 0 ? scoreClass(liveScore) : 'b-neutral'}" style="padding:7px 12px;font-size:0.84rem" onclick="openScoreModalCurrent()">
-          Score ${liveScore.toFixed(1)} · Berechnung
-        </button>
+        ${actionBtnHtml}
         <button type="button" class="btn" onclick="copySelectedName(this)">Name kopieren</button>
         <a class="btn" style="text-decoration:none" target="_blank" rel="noopener" href="https://www.wowhead.com/classic/de/item=${item.item_id}">Wowhead</a>
       </div>
@@ -1244,24 +1588,13 @@ function renderDetail(item) {
           <button type="button" class="range-btn ${CONFIG.chartDays === 14 ? 'active' : ''}" onclick="setChartDays(14)">14 Tage</button>
         </div>
       </div>
-      <div class="chart-box">${buildChartHtml(item)}</div>
+      <div class="chart-box">${buildChartHtml(CURRENT_DETAIL_ITEM)}</div>
     </div>
     <div class="detail-bottom-grid">
       <div class="detail-box">
-        <div class="sec-title">${isCycle ? 'Zyklus-Kaufplan (Limit-Einstieg)' : 'Item-Daten & Kaufplan'}</div>
-        <div class="action-row"><span>Empfohlene Kaufmenge:</span><strong>${effQty} Stk</strong></div>
-        <div class="action-row"><span>Günstigster Bestand (+5 % Floor):</span><span>${floorInfo}</span></div>
-        ${extraRows}
-        <div class="action-row"><span>${isCycle ? 'Ziel-Einkaufspreis (P20-Mix):' : 'Max. Einkaufspreis / Stk:'}</span><span>${fmtGoldHtml(buyRef)}</span></div>
-        <div class="action-row"><span>Fair Value (${refLbl}):</span><span>${fmtGoldHtml(item.fair_value)}</span></div>
-        <div class="action-row"><span>Ziel-Verkaufspreis / Stk:</span><span>${fmtGoldHtml(item.target_sell)}</span></div>
-        <div class="action-row"><span>Gesch. Relist-Deposit / Stk:</span><span>${fmtGoldHtml(item.est_deposit)}</span></div>
-        <div class="action-row"><span>Netto-Gewinn / Stk (ROI):</span><span style="color:${item.net_profit > 0 ? 'var(--green)' : 'var(--red)'}">${fmtGoldHtml(item.net_profit)} (${Number(item.net_roi_pct || 0).toFixed(1)} %)</span></div>
-        <div class="action-row sep">
-          <span>Gesamt-Invest → Netto-Gewinn:</span>
-          <span>${fmtGoldHtml(totalInv)} → <strong style="color:${totalNet > 0 ? 'var(--green)' : 'var(--red)'}">${totalNet > 0 ? '+' : ''}${fmtGoldHtml(totalNet)}</strong></span>
-        </div>
-        <div class="action-row"><span>Bestes Kauf- / VK-Fenster:</span><span>${esc(item.best_buy_window)} / ${esc(item.best_sell_window)}</span></div>
+        <div class="sec-title">${planBoxTitle}</div>
+        ${planRowsHtml}
+        ${buildOrderBookHtml(CURRENT_DETAIL_ITEM)}
       </div>
       <div class="detail-box">
         <div class="sec-title">Timing-Heatmap auf ${refLbl}-Basis (Grün = kaufen · Gold = verkaufen)</div>
@@ -1269,7 +1602,7 @@ function renderDetail(item) {
       </div>
     </div>`;
 
-  attachChartHover(item);
+  attachChartHover(CURRENT_DETAIL_ITEM);
 }
 
 loadSavedConfig();
