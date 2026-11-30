@@ -10,6 +10,29 @@ const STORAGE_KEY = 'wow_forever_flipper_cfg_v4';
 const AH_CUT = 0.05;
 const WEEKDAYS_DE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
+const VENDOR_CITIES = {
+  sw: {
+    label: 'Sturmwind',
+    short: 'SW',
+    desc: 'Zeigt nur NPC-Waren in Sturmwind samt exaktem Händler und Weg zum AH im Handelsdistrikt.'
+  },
+  if: {
+    label: 'Eisenschmiede',
+    short: 'IF',
+    desc: 'Zeigt nur NPC-Waren in Eisenschmiede samt Händler und Weg zum AH (Das Gemeine Volk).'
+  },
+  dar: {
+    label: 'Darnassus',
+    short: 'Darn.',
+    desc: 'Zeigt nur NPC-Waren in Darnassus samt Händler und Weg zur Terrasse der Handwerker.'
+  },
+  all: {
+    label: 'Alle Städte',
+    short: 'Alle',
+    desc: 'Zeigt alle kuratierten Allianz-NPC-Waren aus Sturmwind, Eisenschmiede und Darnassus.'
+  }
+};
+
 const PRESETS = {
   balanced: {
     label: 'Ausgewogen (C)',
@@ -78,7 +101,8 @@ let CONFIG = {
   halfGold: PRESETS.balanced.halfGold,
   penaltyMult: PRESETS.balanced.penaltyMult,
   maxInvest: PRESETS.balanced.maxInvest,
-  chartDays: 14
+  chartDays: 14,
+  vendorCity: 'sw'
 };
 
 function esc(s) {
@@ -328,8 +352,60 @@ function computeItemScore(item, bookSim = null) {
   return { mode: 'live', score: Math.round(score * 10) / 10, rawScore, totalPenalty, factors, penalties, isCollecting, effQty, totalProfitCopper, buyNow, netProfit };
 }
 
+/* === STADT-ZUORDNUNG & METRIKEN FÜR NPC-HANDEL === */
+function normalizeZone(z) {
+  return z === 'ah_near' ? 'ah_near' : 'district';
+}
+
+function resolveVendorCityInfo(item, cityKey) {
+  const cities = item.cities && typeof item.cities === 'object' ? item.cities : null;
+  if (!cities) {
+    return {
+      available: true,
+      zone: normalizeZone(item.vendor_zone),
+      npc: item.vendor_npc || '',
+      cityLabel: VENDOR_CITIES[cityKey]?.label || 'Allianz',
+      allEntries: []
+    };
+  }
+
+  const orderedKeys = ['sw', 'if', 'dar'].filter(k => cities[k]);
+  const allEntries = orderedKeys.map(k => ({
+    key: k,
+    label: VENDOR_CITIES[k].label,
+    short: VENDOR_CITIES[k].short,
+    zone: normalizeZone(cities[k].zone),
+    npc: cities[k].npc || ''
+  }));
+
+  if (cityKey === 'all') {
+    const anyAhNear = allEntries.some(e => e.zone === 'ah_near');
+    const summaryNpc = allEntries.map(e => `${e.short}: ${e.npc}`).join(' · ');
+    return {
+      available: allEntries.length > 0,
+      zone: anyAhNear ? 'ah_near' : 'district',
+      npc: summaryNpc,
+      cityLabel: allEntries.map(e => e.short).join(' / '),
+      allEntries
+    };
+  }
+
+  const hit = cities[cityKey];
+  if (!hit) {
+    return { available: false, zone: 'district', npc: '', cityLabel: '', allEntries };
+  }
+  return {
+    available: true,
+    zone: normalizeZone(hit.zone),
+    npc: hit.npc || '',
+    cityLabel: VENDOR_CITIES[cityKey]?.label || cityKey.toUpperCase(),
+    allEntries
+  };
+}
+
 function computeVendorMetrics(item) {
   const honored = document.getElementById('vHonored')?.checked ?? true;
+  const cityInfo = resolveVendorCityInfo(item, CONFIG.vendorCity);
   const baseCost = item.vendor_cost || item.buy_now || 0;
   const effCost = honored ? Math.max(1, Math.round(baseCost * 0.90)) : baseCost;
   const sellEst = item.target_sell || 0;
@@ -342,6 +418,11 @@ function computeVendorMetrics(item) {
     ...item,
     mode: 'vendor',
     honored,
+    city_available: cityInfo.available,
+    active_zone: cityInfo.zone,
+    active_npc: cityInfo.npc,
+    active_city_label: cityInfo.cityLabel,
+    all_city_entries: cityInfo.allEntries,
     eff_cost: effCost,
     buy_now: effCost,
     net_profit: netProfit,
@@ -367,7 +448,8 @@ function loadSavedConfig() {
         halfGold: Number(p.halfGold ?? 3.0),
         penaltyMult: Number(p.penaltyMult ?? 1.0),
         maxInvest: Number(p.maxInvest ?? 150),
-        chartDays: [3, 7, 14].includes(Number(p.chartDays)) ? Number(p.chartDays) : 14
+        chartDays: [3, 7, 14].includes(Number(p.chartDays)) ? Number(p.chartDays) : 14,
+        vendorCity: VENDOR_CITIES[p.vendorCity] ? p.vendorCity : 'sw'
       };
     }
   } catch (_) {}
@@ -407,6 +489,26 @@ function renderPresetBar() {
   document.getElementById('presetDesc').textContent = PRESETS[CONFIG.presetId]
     ? PRESETS[CONFIG.presetId].desc
     : 'Eigene Gewichtung über die Score-Regler aktiv.';
+}
+
+function renderVendorCityBar() {
+  const bar = document.getElementById('vendorCityBar');
+  const desc = document.getElementById('vendorCityDesc');
+  if (!bar) return;
+  let html = '<span class="preset-label">Standort</span>';
+  for (const [id, c] of Object.entries(VENDOR_CITIES)) {
+    html += `<button type="button" class="preset-pill ${CONFIG.vendorCity === id ? 'active' : ''}" onclick="setVendorCity('${id}')">${esc(c.label)}</button>`;
+  }
+  bar.innerHTML = html;
+  if (desc) desc.textContent = VENDOR_CITIES[CONFIG.vendorCity]?.desc || '';
+}
+
+function setVendorCity(cityId) {
+  if (!VENDOR_CITIES[cityId]) return;
+  CONFIG.vendorCity = cityId;
+  saveConfig();
+  renderVendorCityBar();
+  renderVendor();
 }
 
 function applyPreset(id) {
@@ -501,7 +603,7 @@ async function loadData() {
     populateCategories('fClass', DATA.flips || []);
     populateCategories('cClass', DATA.cyclic_flips || []);
     document.getElementById('tabCountCycles').textContent = (DATA.cyclic_flips || []).length;
-    const profVendor = (DATA.vendor_flips || []).map(computeVendorMetrics).filter(x => x.net_profit > 0).length;
+    const profVendor = (DATA.vendor_flips || []).map(computeVendorMetrics).filter(x => x.city_available && x.net_profit > 0).length;
     document.getElementById('tabCountVendor').textContent = profVendor;
 
     render();
@@ -729,7 +831,7 @@ function renderCycles() {
 
 function selectCycleItem(id) { SELECTED_CYCLE_ID = id; renderCycles(); }
 
-/* === TAB 3: NPC-HANDEL (VENDOR-TO-AH) === */
+/* === TAB 3: NPC-HANDEL (VENDOR-TO-AH MIT STADT-UMSCHALTER) === */
 function getFilteredVendor() {
   const raw = DATA && Array.isArray(DATA.vendor_flips) ? DATA.vendor_flips : [];
   const q = document.getElementById('vSearch').value.trim().toLowerCase();
@@ -739,8 +841,9 @@ function getFilteredVendor() {
   const sortKey = document.getElementById('vSort').value;
 
   return raw.map(computeVendorMetrics).filter(x => {
-    if (q && !x.name.toLowerCase().includes(q) && !String(x.item_id).includes(q) && !(x.vendor_npc || '').toLowerCase().includes(q)) return false;
-    if (zone && x.vendor_zone !== zone) return false;
+    if (!x.city_available) return false;
+    if (q && !x.name.toLowerCase().includes(q) && !String(x.item_id).includes(q) && !(x.active_npc || '').toLowerCase().includes(q)) return false;
+    if (zone && x.active_zone !== zone) return false;
     if ((x.daily_sold_est || 0) < minSold) return false;
     if (profitOnly && x.net_profit <= 0) return false;
     return true;
@@ -753,11 +856,12 @@ function getFilteredVendor() {
 
 function renderVendor() {
   const list = getFilteredVendor();
-  const allProf = (DATA?.vendor_flips || []).map(computeVendorMetrics).filter(x => x.net_profit > 0).length;
+  const allProf = (DATA?.vendor_flips || []).map(computeVendorMetrics).filter(x => x.city_available && x.net_profit > 0).length;
   document.getElementById('tabCountVendor').textContent = allProf;
+  const cityLabel = VENDOR_CITIES[CONFIG.vendorCity]?.label || 'Allianz';
 
   if (ACTIVE_TAB === 'vendor') {
-    document.getElementById('kCountLbl').textContent = 'NPC-Treffer (gefiltert)';
+    document.getElementById('kCountLbl').textContent = `NPC-Treffer (${cityLabel})`;
     document.getElementById('kTopLbl').textContent = 'Bester pot. Tagesgewinn';
     document.getElementById('kAvgLbl').textContent = 'Ø NPC-ROI (gefiltert)';
     document.getElementById('kCount').textContent = list.length;
@@ -773,31 +877,29 @@ function renderVendor() {
     return;
   }
   if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px">Keine NPC-Items passen zu den aktuellen Filtern.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px">Keine NPC-Items in ${esc(cityLabel)} passen zu den aktuellen Filtern.</td></tr>`;
     return;
   }
 
-  const ahNearCnt = list.filter(x => x.vendor_zone === 'ah_near').length;
+  const ahNearCnt = list.filter(x => x.active_zone === 'ah_near').length;
   document.getElementById('vendorListInfo').textContent =
-    `${list.length} NPC-Items (${ahNearCnt} direkt am AH). Zeile anklicken für Konkurrenz-Orderbuch & Chart.`;
+    `${cityLabel}: ${list.length} NPC-Items (${ahNearCnt} direkt am AH). Zeile anklicken für Konkurrenz-Orderbuch & Chart.`;
 
   if (!SELECTED_VENDOR_ID || !list.some(x => x.item_id === SELECTED_VENDOR_ID)) SELECTED_VENDOR_ID = list[0].item_id;
 
   tbody.innerHTML = list.map(x => {
-    const zoneTag = x.vendor_zone === 'ah_near'
+    const zoneTag = x.active_zone === 'ah_near'
       ? '<span class="status-pill st-ah">AH-NAH</span>'
-      : '<span class="status-pill st-city">STADT</span>';
+      : '<span class="status-pill st-city">VIERTEL</span>';
     const emptyTag = x.out_of_stock ? '<span class="status-pill st-empty">LEER</span>' : '';
-    const ahRefTxt = x.out_of_stock
-      ? 'AH leer (Hist.)'
-      : `Min: ${fmtGoldPlain(x.cur_min)}`;
+    const ahRefTxt = x.out_of_stock ? 'AH leer (Hist.)' : `Min: ${fmtGoldPlain(x.cur_min)}`;
     return `
       <tr class="${x.item_id === SELECTED_VENDOR_ID ? 'active' : ''}" onclick="selectVendorItem(${x.item_id})">
         <td class="col-score">${zoneTag}${emptyTag}</td>
         <td class="col-item">
           <div class="item-cell">${iconHtml(x, false)}<div class="item-name-wrap">
             <div class="item-name-line"><span class="q-${esc(x.quality)}">${esc(x.name)}</span></div>
-            <span class="item-cat">${esc(x.vendor_npc || '')}</span>
+            <span class="item-cat">${esc(x.active_npc || '')}</span>
           </div></div>
         </td>
         <td class="num col-metric" data-label="NPC-EK">
@@ -1005,7 +1107,6 @@ function analyzeMarketItemFromDb(itemId) {
   })).filter(x => x.snap).sort((a, b) => a.snap.ts - b.snap.ts);
   if (!h.length) return null;
 
-  // Aktuelles Orderbuch direkt aus raw_last_snapshot holen
   const bookRes = MARKET_DB.exec(
     `SELECT unit_price, SUM(quantity) FROM raw_last_snapshot WHERE item_id=${Number(itemId)} AND unit_price>0 GROUP BY unit_price ORDER BY unit_price ASC LIMIT 12`
   );
@@ -1147,11 +1248,12 @@ function openScoreModalObj(item) {
 
   if (item.mode === 'vendor') {
     const v = computeVendorMetrics(item);
+    const locTitle = CONFIG.vendorCity === 'all' ? v.active_npc : `${v.active_city_label}: ${v.active_npc}`;
     document.getElementById('scoreModalTitle').innerHTML =
       `<span class="q-${esc(v.quality)}">${esc(v.name)}</span> <span style="color:var(--muted);font-weight:400">| NPC-Marge</span>`;
     document.getElementById('scoreModalBody').innerHTML = `
       <div class="m-strat-bar">
-        <span>Händler: <strong style="color:var(--gold)">${esc(v.vendor_npc)}</strong></span>
+        <span>Händler: <strong style="color:var(--gold)">${esc(locTitle)}</strong></span>
         <span>Ruf-Rabatt: <strong>${v.honored ? '-10 % (Wohlwollend)' : 'Keiner (Neutral)'}</strong></span>
       </div>
       <div class="sec-title">Herleitung Netto-Gewinn pro Stück</div>
@@ -1508,9 +1610,19 @@ function renderDetail(item) {
     CURRENT_DETAIL_ITEM = v;
     const badgeCls = v.net_profit > 0 ? 'b-high' : 'b-low';
     actionBtnHtml = `<button type="button" class="badge ${badgeCls}" style="padding:7px 12px;font-size:0.84rem" onclick="openScoreModalCurrent()">ROI ${v.net_roi_pct.toFixed(0)} % · Rechnung</button>`;
-    planBoxTitle = 'NPC-Kaufplan & Marge';
+    planBoxTitle = `NPC-Kaufplan (${esc(VENDOR_CITIES[CONFIG.vendorCity]?.label || 'Allianz')})`;
+
+    let npcBoxHtml = '';
+    if (CONFIG.vendorCity === 'all' && v.all_city_entries.length) {
+      npcBoxHtml = '<div class="npc-note"><strong>Händler nach Stadt:</strong><br />' +
+        v.all_city_entries.map(e => `<strong>${esc(e.label)}:</strong> ${esc(e.npc)}`).join('<br />') + '</div>';
+    } else {
+      const distBadge = v.active_zone === 'ah_near' ? 'Direkt am AH' : 'Stadtviertel';
+      npcBoxHtml = `<div class="npc-note"><strong>${esc(v.active_city_label)} (${distBadge}):</strong> ${esc(v.active_npc)}</div>`;
+    }
+
     planRowsHtml = `
-      <div class="npc-note"><strong>Händler-Standort:</strong> ${esc(v.vendor_npc)}</div>
+      ${npcBoxHtml}
       <div class="action-row"><span>NPC-Stückpreis (${v.honored ? '-10% Ruf' : 'Neutral'}):</span><span>${fmtGoldHtml(v.eff_cost)}</span></div>
       <div class="action-row"><span>Geschätzter AH-Verkaufspreis:</span><span>${fmtGoldHtml(v.target_sell)}</span></div>
       <div class="action-row"><span>Aktueller AH-Min / Fair Value:</span><span>${v.out_of_stock ? '<strong style="color:var(--gold)">AH leer!</strong>' : fmtGoldPlain(v.cur_min)} / ${fmtGoldPlain(v.fair_value)}</span></div>
@@ -1607,5 +1719,6 @@ function renderDetail(item) {
 
 loadSavedConfig();
 renderPresetBar();
+renderVendorCityBar();
 syncSliders();
 loadData();
