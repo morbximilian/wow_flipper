@@ -216,24 +216,25 @@
     </div>
   </section>
 
-  <!-- TAB 3: NPC-HANDEL (VENDOR-TO-AH) -->
+  <!-- TAB 3: NPC-HANDEL (VENDOR-TO-AH MIT STADT-UMSCHALTER) -->
   <section id="viewVendor" class="hidden">
-    <div class="panel-frame cycle-info-bar">
-      <div>
-        <strong style="color:var(--gold)">NPC-Handel (Händler → Auktionshaus · Allianz):</strong>
-        Vergleicht feste Händler-Preise in Sturmwind, Eisenschmiede & Darnassus mit dem realen AH-Marktpreis (nach 5 % AH-Gebühr und Relist-Deposit).
-        Der <strong>Tagesgewinn</strong> schätzt konservativ ~35 % Marktanteil der täglichen AH-Verkäufe.
+    <div class="panel-frame strategy-card">
+      <div class="strategy-top">
+        <div class="preset-group" id="vendorCityBar"><span class="preset-label">Standort</span></div>
+      </div>
+      <div class="strategy-desc">
+        <span id="vendorCityDesc">Zeigt nur NPC-Waren deiner gewählten Stadt samt exaktem Händler und Weg zum Auktionshaus (Allianz-AH ist städteübergreifend identisch).</span>
       </div>
     </div>
 
     <div class="panel-frame filters">
-      <div class="fgroup f-wide"><label for="vSearch">NPC-Item suchen</label><input type="text" id="vSearch" placeholder="z.B. Phiole, Faden, Gewürz, Kerze..." oninput="renderVendor()" /></div>
+      <div class="fgroup f-wide"><label for="vSearch">NPC-Item oder Händler suchen</label><input type="text" id="vSearch" placeholder="z.B. Phiole, Faden, Kerze, Mullby..." oninput="renderVendor()" /></div>
       <div class="fgroup f-med">
-        <label for="vZone">Händler-Standort</label>
+        <label for="vZone">Entfernung zum AH</label>
         <select id="vZone" onchange="renderVendor()">
-          <option value="">Alle Hauptstadt-Händler</option>
-          <option value="ah_near">Nur direkt am AH (SW / IF)</option>
-          <option value="capital">Handwerkerviertel (SW / IF)</option>
+          <option value="">Alle Viertel (gewählte Stadt)</option>
+          <option value="ah_near">Nur direkt am AH</option>
+          <option value="district">Übrige Stadtviertel</option>
         </select>
       </div>
       <div class="fgroup f-sm"><label for="vMinSold">Min. Verk./Tag</label><input type="number" id="vMinSold" value="1" min="0" step="1" oninput="renderVendor()" /></div>
@@ -255,14 +256,14 @@
 
     <div class="card list-card">
       <div class="list-bar">
-        <span id="vendorListInfo">Zeile anklicken für 14-Tage-Chart, Konkurrenz-Orderbuch & NPC-Standort.</span>
+        <span id="vendorListInfo">Zeile anklicken für 14-Tage-Chart, Konkurrenz-Orderbuch & Händler-Standort.</span>
         <a href="#detailSection" class="jump-link">Zu den Details ↓</a>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Standort</th><th>Item & NPC-Ort</th><th class="num">NPC-EK</th><th class="num">AH-VK (Min / Ref)</th>
+              <th>Weg</th><th>Item & Händler</th><th class="num">NPC-EK</th><th class="num">AH-VK (Min / Ref)</th>
               <th class="num">Netto / Stk</th><th class="num">ROI</th><th class="num">Pot. Tagesgewinn</th><th class="num">AH-Bestand</th>
             </tr>
           </thead>
