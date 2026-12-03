@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """
 WoW: Forever Cloud Auto-Flipper (EU / Normal PvE / Allianz -> Ruleset 2, House 111)
-- Live-Signale (Variante C + Orderbuch-VWAP): Echter Orderbuch-Walk statt cur_min
-- Zyklus-Watchlist (Variante B + Volumen-P10): 7T-Zeitverfall, realer Live-Bestandscheck
-- NPC-Handel (Vendor-to-AH): Verifizierter Allianz-Katalog pro Stadt (SW / IF / Darnassus)
+- Zyklus-Watchlist (Hauptmodus): 7T-Zeitverfall, TSM-bereinigter Fair Value,
+  Saddlebag-Bestandsdruck, Handwerks-/Verbrauchsfokus, >= 2g Paketgewinn
+- Krasse Deals (Live-Signale): Streng gefilterte Extrem-Rabatte (Orderbuch-VWAP)
+- NPC-Handel: Verifizierter Allianz-Katalog pro Stadt (SW / IF / Darnassus)
+- Exakte WoW: Forever Deposits (2h=5%, 8h=20%, 24h=60%, min. 1c) & Last-Modified
 Keine externen Pakete noetig (Python 3.10+ Standardbibliothek).
 """
 
 import base64
+import email.utils
 import gzip
 import json
 import os
@@ -28,15 +31,28 @@ AH_CUT = 0.05
 KEEP_DAYS = 14
 MAX_SALES_GAP_SEC = 7200
 DEFAULT_MAX_INVEST_COPPER = 150 * 10000
-ENTRY_BAND_PCT = 0.30
-MIN_LIVE_TIER_ROI = 0.08
+
+# WoW: Forever Fraktions-AH Deposit-Saetze (min. 1c pro Auktion)
+DEP_2H_RATE = 0.05
+DEP_8H_RATE = 0.20
+DEP_24H_RATE = 0.60
+
+# Strenge Schwellen fuer "Krasse Deals" (Tab 2)
+LIVE_ENTRY_BAND_PCT = 0.15
+MIN_LIVE_TIER_ROI = 0.15
+MIN_LIVE_NET_ROI = 20.0
+MIN_LIVE_DISCOUNT_PCT = 20.0
+MIN_LIVE_PACK_PROFIT = 3 * 10000
+MIN_LIVE_DAILY_SOLD = 3.0
+
+# Zyklus-Watchlist (Tab 1 - Hauptfokus)
 MIN_CYCLE_PROFIT_COPPER = 2 * 10000
+
 DB_PATH = "wow_forever.db"
 EXPORT_JSON_PATH = "flips_export.json"
-
 WEEKDAYS_DE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
-# Stadt-Standorte je Haendlergruppe: city_key -> {"zone": "ah_near"|"district", "npc": "..."}
+# Stadt-Standorte je Haendlergruppe
 _C_VIALS = {
     "sw": {"zone": "ah_near", "npc": "Handelsdistrikt · Keldric Boucher"},
     "if": {"zone": "ah_near", "npc": "Das Gemeine Volk · Burbik Gangspanner"},
@@ -91,83 +107,33 @@ _C_POISON = {
     "dar": {"zone": "district", "npc": "Enklave des Cenarius · Kyrai"},
 }
 
-# item_id: (neutraler_stueckpreis_kupfer_fallback, cities_dict)
 VENDOR_CATALOG = {
-    # --- Phiolen (im 5er-Pack verkauft -> exakter Stueckpreis) ---
-    3371: (4, _C_VIALS),        # Leere Phiole (20c / 5)
-    3372: (40, _C_VIALS),       # Verbleite Phiole (2s / 5)
-    8925: (500, _C_VIALS),      # Kristallphiole (25s / 5)
-    # --- Klassen-Reagenzien ---
-    17020: (1000, _C_REAGENTS),  # Arkanes Pulver (10s)
-    17031: (1000, _C_REAGENTS),  # Rune der Teleportation (10s)
-    17032: (2000, _C_REAGENTS),  # Rune der Portale (20s)
-    17028: (700, _C_REAGENTS),   # Heilige Kerze (7s neutral -> 6s 30c bei -10%)
-    17029: (1000, _C_REAGENTS),  # Hochheilige Kerze (10s)
-    17033: (2000, _C_REAGENTS),  # Symbol der Offenbarung (20s)
-    21177: (150, _C_REAGENTS),   # Symbol der Koenige (30s / 20)
-    17021: (700, _C_REAGENTS),   # Wilde Beeren (7s)
-    17026: (1000, _C_REAGENTS),  # Wilder Dornwurz (10s)
-    17030: (2000, _C_REAGENTS),  # Ankh (20s)
-    17034: (200, _C_REAGENTS),   # Ahornsamenkorn (2s)
-    17035: (400, _C_REAGENTS),   # Schlingendornsamenkorn (4s)
-    17036: (800, _C_REAGENTS),   # Eschensamenkorn (8s)
-    17037: (1400, _C_REAGENTS),  # Hainbuchensamenkorn (14s)
-    17038: (2000, _C_REAGENTS),  # Eisenholzsamenkorn (20s)
-    5565: (5000, _C_REAGENTS),   # Hoellenstein (50s)
-    16583: (10000, _C_REAGENTS), # Daemonenstatuette (1g)
-    # --- Handwerkswaren, Basis-Faeden, Farben, Gewuerze & Kohle ---
-    2320: (10, _C_TRADE),        # Grober Faden (10c)
-    2321: (100, _C_TRADE),       # Feiner Faden (1s)
-    4291: (500, _C_TRADE),       # Seidenfaden (5s)
-    2324: (25, _C_TRADE),        # Bleiche (25c)
-    2604: (50, _C_TRADE),        # Roter Farbstoff (50c)
-    6260: (50, _C_TRADE),        # Blauer Farbstoff (50c)
-    4289: (50, _C_TRADE),        # Salz (50c)
-    2678: (2, _C_TRADE),         # Milde Gewuerze (10c / 5)
-    2692: (40, _C_TRADE),        # Scharfe Gewuerze (40c)
-    3713: (160, _C_TRADE),       # Lindernde Gewuerze (1s 60c)
-    3857: (500, _C_TRADE),       # Kohle (5s)
-    # --- Hoehere Faeden & Farben ---
-    8343: (2000, _C_TAILOR_HIGH),   # Schwerer Seidenfaden (20s)
-    14341: (5000, _C_TAILOR_HIGH),  # Runenfaden (50s)
-    2605: (100, _C_TAILOR_HIGH),    # Gruener Farbstoff (1s)
-    4340: (350, _C_TAILOR_HIGH),    # Grauer Farbstoff (3s 50c)
-    4341: (500, _C_TAILOR_HIGH),    # Gelber Farbstoff (5s)
-    2325: (1000, _C_TAILOR_HIGH),   # Schwarzer Farbstoff (10s)
-    6261: (1000, _C_TAILOR_HIGH),   # Oranger Farbstoff (10s)
-    4342: (2500, _C_TAILOR_HIGH),   # Lila Farbstoff (25s)
-    10290: (2500, _C_TAILOR_HIGH),  # Rosa Farbstoff (25s)
-    # --- Getraenke (5er-Packs -> exakter Stueckpreis) ---
-    159: (5, _C_DRINKS),         # Erfrischendes Quellwasser (25c / 5)
-    1179: (25, _C_DRINKS),       # Eiskalte Milch (1s 25c / 5)
-    1205: (100, _C_DRINKS),      # Melonensaft (5s / 5)
-    1708: (200, _C_DRINKS),      # Suesser Nektar (10s / 5)
-    1645: (400, _C_DRINKS),      # Mondbeerensaft (20s / 5)
-    8766: (800, _C_DRINKS),      # Morgentau (40s / 5)
-    # --- Angelbedarf & Werkzeuge ---
-    6256: (23, _C_FISHING),      # Angel (23c)
-    6529: (50, _C_FISHING),      # Glaenzendes Schmuckstueck (50c)
-    6530: (100, _C_FISHING),     # Nachtkriecher (1s)
-    6532: (250, _C_FISHING),     # Helle Schmuckstuecke (2s 50c)
-    2901: (81, _C_TOOLS),        # Spitzhacke (81c)
-    5956: (18, _C_TOOLS),        # Schmiedehammer (18c)
-    7005: (82, _C_TOOLS),        # Kuerschnermesser (82c)
-    4470: (38, _C_TOOLS),        # Einfaches Holz (38c)
-    4471: (142, _C_TOOLS),       # Feuerstein und Zunder (1s 42c)
-    # --- Schmiede-, Verzauber-, Ingi- & Giftbedarf ---
-    2880: (100, _C_SMITH),       # Schwacher Fluxus (1s)
-    3466: (2000, _C_SMITH),      # Starker Fluxus (20s)
-    18567: (150000, _C_SMITH),   # Elementarfluxus (15g)
-    6217: (124, _C_ENCHANT),     # Kupferrute (1s 24c)
-    11291: (4500, _C_ENCHANT),   # Sternenholz (45s)
-    4399: (200, _C_ENGI),        # Hoelzerner Schaft (2s)
-    4400: (2000, _C_ENGI),       # Schwerer Schaft (20s)
-    5140: (25, _C_POISON),       # Blitzstrahlpulver (25c)
-    2928: (20, _C_POISON),       # Staub des Zerfalls (20c)
-    2930: (50, _C_POISON),       # Essenz des Schmerzes (50c)
-    5173: (100, _C_POISON),      # Todeswurz (1s)
-    8924: (100, _C_POISON),      # Staub des Verfalls (1s)
-    8923: (200, _C_POISON),      # Essenz der Pein (2s)
+    3371: (4, _C_VIALS), 3372: (40, _C_VIALS), 8925: (500, _C_VIALS),
+    17020: (1000, _C_REAGENTS), 17031: (1000, _C_REAGENTS), 17032: (2000, _C_REAGENTS),
+    17028: (700, _C_REAGENTS), 17029: (1000, _C_REAGENTS), 17033: (2000, _C_REAGENTS),
+    21177: (150, _C_REAGENTS), 17021: (700, _C_REAGENTS), 17026: (1000, _C_REAGENTS),
+    17030: (2000, _C_REAGENTS), 17034: (200, _C_REAGENTS), 17035: (400, _C_REAGENTS),
+    17036: (800, _C_REAGENTS), 17037: (1400, _C_REAGENTS), 17038: (2000, _C_REAGENTS),
+    5565: (5000, _C_REAGENTS), 16583: (10000, _C_REAGENTS),
+    2320: (10, _C_TRADE), 2321: (100, _C_TRADE), 4291: (500, _C_TRADE),
+    2324: (25, _C_TRADE), 2604: (50, _C_TRADE), 6260: (50, _C_TRADE),
+    4289: (50, _C_TRADE), 2678: (2, _C_TRADE), 2692: (40, _C_TRADE),
+    3713: (160, _C_TRADE), 3857: (500, _C_TRADE),
+    8343: (2000, _C_TAILOR_HIGH), 14341: (5000, _C_TAILOR_HIGH),
+    2605: (100, _C_TAILOR_HIGH), 4340: (350, _C_TAILOR_HIGH), 4341: (500, _C_TAILOR_HIGH),
+    2325: (1000, _C_TAILOR_HIGH), 6261: (1000, _C_TAILOR_HIGH),
+    4342: (2500, _C_TAILOR_HIGH), 10290: (2500, _C_TAILOR_HIGH),
+    159: (5, _C_DRINKS), 1179: (25, _C_DRINKS), 1205: (100, _C_DRINKS),
+    1708: (200, _C_DRINKS), 1645: (400, _C_DRINKS), 8766: (800, _C_DRINKS),
+    6256: (23, _C_FISHING), 6529: (50, _C_FISHING), 6530: (100, _C_FISHING),
+    6532: (250, _C_FISHING),
+    2901: (81, _C_TOOLS), 5956: (18, _C_TOOLS), 7005: (82, _C_TOOLS),
+    4470: (38, _C_TOOLS), 4471: (142, _C_TOOLS),
+    2880: (100, _C_SMITH), 3466: (2000, _C_SMITH), 18567: (150000, _C_SMITH),
+    6217: (124, _C_ENCHANT), 11291: (4500, _C_ENCHANT),
+    4399: (200, _C_ENGI), 4400: (2000, _C_ENGI),
+    5140: (25, _C_POISON), 2928: (20, _C_POISON), 2930: (50, _C_POISON),
+    5173: (100, _C_POISON), 8924: (100, _C_POISON), 8923: (200, _C_POISON),
 }
 
 
@@ -188,7 +154,8 @@ def init_db(conn: sqlite3.Connection) -> None:
             total_listings INTEGER NOT NULL,
             sales_version INTEGER DEFAULT 1,
             delta_sec INTEGER DEFAULT 0,
-            sales_gap_ok INTEGER DEFAULT 1
+            sales_gap_ok INTEGER DEFAULT 1,
+            blizzard_ts INTEGER DEFAULT 0
         );
 
         CREATE TABLE IF NOT EXISTS item_stats (
@@ -233,6 +200,7 @@ def init_db(conn: sqlite3.Connection) -> None:
     ensure_column(conn, "snapshots", "sales_version", "INTEGER DEFAULT 1")
     ensure_column(conn, "snapshots", "delta_sec", "INTEGER DEFAULT 0")
     ensure_column(conn, "snapshots", "sales_gap_ok", "INTEGER DEFAULT 1")
+    ensure_column(conn, "snapshots", "blizzard_ts", "INTEGER DEFAULT 0")
     ensure_column(conn, "item_stats", "p25_unit", "INTEGER DEFAULT 0")
     ensure_column(conn, "item_stats", "bottom_qty", "INTEGER DEFAULT 0")
     ensure_column(conn, "item_stats", "has_random_suffix", "INTEGER DEFAULT 0")
@@ -243,13 +211,28 @@ def init_db(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
-def http_get_json(url: str, headers: dict, timeout: int = 25) -> dict:
+def http_get_json_meta(url: str, headers: dict, timeout: int = 25) -> tuple:
     req = urllib.request.Request(url, headers={**headers, "Accept-Encoding": "gzip"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read()
         if resp.headers.get("Content-Encoding") == "gzip":
             raw = gzip.decompress(raw)
-        return json.loads(raw.decode("utf-8"))
+        last_mod_ts = 0
+        lm = resp.headers.get("Last-Modified")
+        if lm:
+            try:
+                dt = email.utils.parsedate_to_datetime(lm)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                last_mod_ts = int(dt.timestamp())
+            except Exception:
+                last_mod_ts = 0
+        return json.loads(raw.decode("utf-8")), last_mod_ts
+
+
+def http_get_json(url: str, headers: dict, timeout: int = 25) -> dict:
+    data, _ = http_get_json_meta(url, headers, timeout=timeout)
+    return data
 
 
 def get_oauth_token() -> str:
@@ -294,7 +277,85 @@ def percentile_sorted(sorted_vals: list, pct: float) -> int:
     return int(sorted_vals[idx])
 
 
-def fetch_auctions(token: str) -> list:
+def is_consumable_or_craft(item_class: str) -> bool:
+    if not item_class:
+        return False
+    s = item_class.lower()
+    keys = (
+        "verbrauch", "handwerk", "handel", "reagenz",
+        "edelstein", "consumable", "trade", "reagent", "gem",
+    )
+    return any(k in s for k in keys)
+
+
+def calc_forever_deposits(vendor_sell: int) -> tuple:
+    """Exakte WoW: Forever Fraktions-AH Deposits pro Stueck (2h=5%, 8h=20%, 24h=60%)."""
+    if vendor_sell <= 0:
+        return 0, 0, 0
+    return (
+        int(round(vendor_sell * DEP_2H_RATE)),
+        int(round(vendor_sell * DEP_8H_RATE)),
+        int(round(vendor_sell * DEP_24H_RATE)),
+    )
+
+
+def calc_tsm_trimmed_median(values: list) -> int:
+    """TSM-inspirierte Ausreisser-Bereinigung (1.5 Standardabweichungen) vor Median."""
+    if not values:
+        return 0
+    if len(values) < 6:
+        return int(statistics.median(values))
+    mean_v = statistics.mean(values)
+    sd_v = statistics.pstdev(values)
+    if sd_v <= 0:
+        return int(mean_v)
+    lo, hi = mean_v - 1.5 * sd_v, mean_v + 1.5 * sd_v
+    trimmed = [v for v in values if lo <= v <= hi]
+    return int(statistics.median(trimmed or values))
+
+
+def calc_tsm_book_market(tiers: list) -> int:
+    """
+    TSM DBMarket-Logik auf aktuellem Orderbuch:
+    - Nimmt mind. 15% bis max. 30% des guenstigsten Volumens
+    - Bricht ab 15% ab, sobald die naechste Stufe >= 20% springt
+    - Entfernt Ausreisser ausserhalb von 1.5 Standardabweichungen
+    """
+    if not tiers:
+        return 0
+    total_vol = sum(q for _, q in tiers)
+    if total_vol <= 0:
+        return 0
+
+    selected = []
+    cum = 0
+    prev_p = tiers[0][0]
+    for p, q in tiers:
+        if cum >= total_vol * 0.15 and p >= prev_p * 1.20:
+            break
+        take = min(q, max(1, int(total_vol * 0.30) - cum))
+        selected.append((p, take))
+        cum += take
+        prev_p = p
+        if cum >= total_vol * 0.30:
+            break
+
+    if not selected:
+        return tiers[0][0]
+    w_sum = sum(q for _, q in selected)
+    mean_p = sum(p * q for p, q in selected) / w_sum
+    var = sum(q * ((p - mean_p) ** 2) for p, q in selected) / w_sum
+    sd = var ** 0.5
+    if sd > 0:
+        lo, hi = mean_p - 1.5 * sd, mean_p + 1.5 * sd
+        kept = [(p, q) for p, q in selected if lo <= p <= hi]
+        if kept:
+            selected = kept
+            w_sum = sum(q for _, q in selected)
+    return int(round(sum(p * q for p, q in selected) / max(1, w_sum)))
+
+
+def fetch_auctions(token: str) -> tuple:
     headers = {"Authorization": f"Bearer {token}"}
     base = f"https://{REGION}.api.blizzard.com"
     idx_url = f"{base}/data/wow/ruleset/{RULESET_ID}/auctions/index?namespace={NAMESPACE_DYNAMIC}"
@@ -306,19 +367,20 @@ def fetch_auctions(token: str) -> list:
         if f"/auctions/{HOUSE_ID}" in href or entry.get("id") == HOUSE_ID:
             house_href = href
             break
-
     if not house_href:
         house_href = f"{base}/data/wow/ruleset/{RULESET_ID}/auctions/{HOUSE_ID}"
 
-    payload = http_get_json(ensure_namespace(house_href, NAMESPACE_DYNAMIC), headers, timeout=60)
+    payload, lm_main = http_get_json_meta(ensure_namespace(house_href, NAMESPACE_DYNAMIC), headers, timeout=60)
     auctions = list(payload.get("auctions", []))
+    last_mod_ts = lm_main
 
     comm_href = payload.get("commodities", {}).get("href")
     if comm_href:
-        comm_payload = http_get_json(ensure_namespace(comm_href, NAMESPACE_DYNAMIC), headers, timeout=60)
+        comm_payload, lm_comm = http_get_json_meta(ensure_namespace(comm_href, NAMESPACE_DYNAMIC), headers, timeout=60)
         auctions.extend(comm_payload.get("auctions", []))
+        last_mod_ts = max(last_mod_ts, lm_comm)
 
-    return auctions
+    return auctions, last_mod_ts
 
 
 def fetch_item_icon(base: str, headers: dict, iid: int, media_href: str, hit_ns: str) -> str:
@@ -409,14 +471,12 @@ def fetch_missing_item_meta(
     jobs = []
     seen = set()
 
-    # 1) NPC-Katalog zuerst: erzwingt Abruf von purchase_price / purchase_quantity aus static-forever-eu
     for iid in vendor_ids:
         ex = existing_map.get(iid)
         if not ex or not ex[3] or not ex[4] or ex[5] <= 0:
             jobs.append((iid, ex, not (ex and ex[4])))
             seen.add(iid)
 
-    # 2) Top-Flips & Zyklus-Watchlist
     for iid in priority_ids:
         if iid in seen:
             continue
@@ -427,7 +487,6 @@ def fetch_missing_item_meta(
             if len(jobs) >= max_priority:
                 break
 
-    # 3) Allgemeiner AH-Katalog Backfill
     cat_added = 0
     for iid in catalog_ids:
         if iid in seen or iid in existing_map:
@@ -471,13 +530,15 @@ def fetch_missing_item_meta(
 
 
 def sync_and_prune(conn: sqlite3.Connection, token: str) -> int:
-    auctions = fetch_auctions(token)
+    auctions, blizz_ts = fetch_auctions(token)
     now_local = datetime.now().astimezone()
     now_utc_ts = int(datetime.now(timezone.utc).timestamp())
+    if blizz_ts <= 0:
+        blizz_ts = now_utc_ts
 
     cur = conn.cursor()
     prev_snap = cur.execute(
-        "SELECT id, ts_utc FROM snapshots ORDER BY ts_utc DESC LIMIT 1"
+        "SELECT id, ts_utc, COALESCE(blizzard_ts, 0) FROM snapshots ORDER BY ts_utc DESC LIMIT 1"
     ).fetchone()
     prev_snap_ts = prev_snap[1] if prev_snap else 0
     delta_sec = max(0, now_utc_ts - prev_snap_ts) if prev_snap_ts else 0
@@ -528,11 +589,15 @@ def sync_and_prune(conn: sqlite3.Connection, token: str) -> int:
             per_item_suffix[item_id] = 1
 
     if prev_map and curr_map == prev_map and prev_snap:
-        print("[SYNC SKIP] Blizzard-Daten seit letztem Scan unveraendert.")
+        if blizz_ts > 0 and prev_snap[2] != blizz_ts:
+            cur.execute("UPDATE snapshots SET blizzard_ts = ? WHERE id = ?", (blizz_ts, prev_snap[0]))
+            conn.commit()
+        age_min = max(0, int((now_utc_ts - blizz_ts) / 60))
+        print(f"[SYNC SKIP] Blizzard-Daten unveraendert (Last-Modified vor {age_min} Min.).")
         return prev_snap[0]
 
     item_summary = {}
-    curr_price_cap = {}
+    curr_p10_cap = {}
     for item_id, prices in per_item_prices.items():
         prices.sort()
         min_u = prices[0]
@@ -542,42 +607,37 @@ def sync_and_prune(conn: sqlite3.Connection, token: str) -> int:
         floor_cap = min_u * 1.05
         bottom_qty = sum(q for p, q in per_item_offers[item_id] if p <= floor_cap)
         item_summary[item_id] = (min_u, p10_u, p25_u, med_u, bottom_qty)
-        curr_price_cap[item_id] = int(max(p25_u, p10_u) * 1.15)
+        curr_p10_cap[item_id] = int(p10_u * 1.02)
 
-    est_sold = defaultdict(int)
+    # Sales v3: Teilverkaeufe 100%, komplett verschwundene Auktionen nur <= P10 & stark gedaempft (gegen Cancel-Scans)
+    est_sold_f = defaultdict(float)
     for aid, (item_id, prev_price, prev_qty, prev_tl) in prev_map.items():
         if aid in curr_map:
             curr_qty = curr_map[aid][2]
             if curr_qty < prev_qty:
-                est_sold[item_id] += prev_qty - curr_qty
+                est_sold_f[item_id] += float(prev_qty - curr_qty)
         elif gap_ok == 1 and prev_tl in ("LONG", "VERY_LONG"):
-            cap = curr_price_cap.get(item_id)
+            cap = curr_p10_cap.get(item_id)
             if cap and prev_price <= cap:
-                est_sold[item_id] += prev_qty
+                est_sold_f[item_id] += prev_qty * 0.35
+
+    est_sold = {iid: int(round(val)) for iid, val in est_sold_f.items() if val >= 0.5}
 
     cur.execute(
         """
         INSERT INTO snapshots(
-            ts_utc, weekday, hour, total_listings, sales_version, delta_sec, sales_gap_ok
-        ) VALUES (?, ?, ?, ?, 2, ?, ?)
+            ts_utc, weekday, hour, total_listings, sales_version, delta_sec, sales_gap_ok, blizzard_ts
+        ) VALUES (?, ?, ?, ?, 3, ?, ?, ?)
         """,
-        (now_utc_ts, now_local.weekday(), now_local.hour, len(curr_map), delta_sec, gap_ok),
+        (now_utc_ts, now_local.weekday(), now_local.hour, len(curr_map), delta_sec, gap_ok, blizz_ts),
     )
     snap_id = cur.lastrowid
 
     rows = [
         (
-            snap_id,
-            item_id,
-            min_u,
-            p10_u,
-            p25_u,
-            med_u,
-            per_item_qty[item_id],
-            per_item_count[item_id],
-            est_sold.get(item_id, 0),
-            bottom_qty,
-            per_item_suffix.get(item_id, 0),
+            snap_id, item_id, min_u, p10_u, p25_u, med_u,
+            per_item_qty[item_id], per_item_count[item_id],
+            est_sold.get(item_id, 0), bottom_qty, per_item_suffix.get(item_id, 0),
         )
         for item_id, (min_u, p10_u, p25_u, med_u, bottom_qty) in item_summary.items()
     ]
@@ -609,7 +669,8 @@ def sync_and_prune(conn: sqlite3.Connection, token: str) -> int:
     if snap_id % 24 == 0:
         conn.execute("VACUUM")
 
-    print(f"[SYNC OK] Snapshot #{snap_id}: {len(curr_map)} Auktionen, {len(rows)} Items (delta={delta_sec}s).")
+    age_min = max(0, int((now_utc_ts - blizz_ts) / 60))
+    print(f"[SYNC OK] Snapshot #{snap_id}: {len(curr_map)} Auktionen, {len(rows)} Items (Blizzard-Alter: {age_min}m).")
     return snap_id
 
 
@@ -623,18 +684,28 @@ def sat(val: float, k: float) -> float:
     return (val / (val + k)) if (val > 0.0 and k > 0.0) else 0.0
 
 
-def calc_daily_sold(h: list, v2_ids: set, v2_hours: float, v1_ids: set, v1_hours: float) -> float:
-    sold_v2 = sum(r[8] for r in h if r[0] in v2_ids)
-    sold_v1 = sum(r[8] for r in h if r[0] in v1_ids)
-    daily_v2 = (sold_v2 / v2_hours) * 24.0 if v2_hours >= 0.5 else None
-    daily_v1_damp = ((sold_v1 / v1_hours) * 24.0 * 0.35) if v1_hours >= 1.0 else None
+def calc_daily_sold(
+    h: list,
+    v3_ids: set, v3_hours: float,
+    v2_ids: set, v2_hours: float,
+    v1_ids: set, v1_hours: float,
+) -> float:
+    """Sales v3 (100% Gewicht) + gedaempfter Uebergang aus v2 (0.40) und v1 (0.20)."""
+    s3 = sum(r[8] for r in h if r[0] in v3_ids)
+    s2 = sum(r[8] for r in h if r[0] in v2_ids)
+    s1 = sum(r[8] for r in h if r[0] in v1_ids)
 
-    if daily_v2 is not None and (v2_hours >= 6.0 or daily_v1_damp is None):
-        return daily_v2
-    if daily_v2 is not None and daily_v1_damp is not None:
-        w = min(1.0, v2_hours / 6.0)
-        return (w * daily_v2) + ((1.0 - w) * daily_v1_damp)
-    return daily_v1_damp or 0.0
+    d3 = (s3 / v3_hours) * 24.0 if v3_hours >= 0.5 else None
+    d2 = ((s2 / v2_hours) * 24.0 * 0.40) if v2_hours >= 0.5 else None
+    d1 = ((s1 / v1_hours) * 24.0 * 0.20) if v1_hours >= 1.0 else None
+
+    fallback = d2 if d2 is not None else d1
+    if d3 is not None and (v3_hours >= 12.0 or fallback is None):
+        return d3
+    if d3 is not None and fallback is not None:
+        w = min(1.0, v3_hours / 12.0)
+        return (w * d3) + ((1.0 - w) * fallback)
+    return fallback or 0.0
 
 
 def eff_buy_row(r: tuple) -> int:
@@ -662,11 +733,7 @@ def load_live_order_books(cur: sqlite3.Cursor) -> dict:
 
 
 def walk_order_book(
-    tiers: list,
-    max_unit_price: int,
-    max_qty: int,
-    max_invest_copper: int,
-    min_unit_price: int = 1,
+    tiers: list, max_unit_price: int, max_qty: int, max_invest_copper: int, min_unit_price: int = 1
 ) -> tuple:
     buy_qty = 0
     total_cost = 0
@@ -715,8 +782,31 @@ def walk_qty_vwap(tiers: list, want_qty: int, min_unit_price: int = 1) -> tuple:
     return got, avg_p, max_p
 
 
+def evaluate_forever_deposit(vendor_price: int, gross_margin: int, daily_turnover: float) -> tuple:
+    """
+    Berechnet realistische WoW: Forever Relist-Kosten, empfohlene Laufzeit (2h/8h)
+    und HIGH_DEPOSIT-Warnung bei hohem Ausfallrisiko.
+    Rueckgabe: (est_deposit, rec_duration, dep_2h, dep_8h, dep_24h, is_high_deposit)
+    """
+    d2, d8, d24 = calc_forever_deposits(vendor_price)
+    if vendor_price <= 0:
+        return 0, "8h", 0, 0, 0, False
+
+    # Empfehle 2h (5%), wenn eine 8h-Kaution schon > 20% der Bruttomarge frisst
+    rec_dur = "2h" if (gross_margin > 0 and d8 > gross_margin * 0.20) else "8h"
+    base_dep = d2 if rec_dur == "2h" else d8
+    expected_fails = min(4.0, max(0.35, (1.0 / max(daily_turnover, 0.08)) - 1.0))
+    est_deposit = int(round(base_dep * expected_fails))
+
+    net_after = gross_margin - est_deposit
+    high_dep = (
+        (net_after > 0 and (d8 > net_after * 0.25 or d24 > net_after * 0.60))
+        or (gross_margin > 0 and est_deposit > gross_margin * 0.25)
+    )
+    return est_deposit, rec_dur, d2, d8, d24, high_dep
+
+
 def resolve_vendor_unit_cost(fallback_cost: int, api_pp: int, api_pq: int, sell_price: int) -> int:
-    """Ermittelt den exakten neutralen NPC-Stueckpreis aus Blizzard-API (mit Stack-Pruefung)."""
     if api_pp > 0:
         pq = max(1, api_pq)
         if pq > 1:
@@ -734,61 +824,6 @@ def resolve_vendor_unit_cost(fallback_cost: int, api_pp: int, api_pq: int, sell_
     return fallback_cost
 
 
-def select_diversified_pool(candidates: list, max_total: int = 240) -> list:
-    if len(candidates) <= max_total:
-        return sorted(candidates, key=lambda x: x["score"], reverse=True)
-
-    selected = {}
-    clean = [c for c in candidates if "SUFFIX_GEAR" not in c["flags"] and "BAIT" not in c["flags"]]
-
-    def add_top(items: list, limit: int) -> None:
-        added = 0
-        for it in items:
-            iid = it["item_id"]
-            if iid not in selected:
-                selected[iid] = it
-                added += 1
-                if added >= limit or len(selected) >= max_total:
-                    break
-
-    add_top(sorted(clean, key=lambda x: x["score"], reverse=True), 90)
-
-    low_budget = [c for c in clean if c["buy_now"] <= 50000]
-    low_budget.sort(
-        key=lambda c: (
-            35.0 * sat(c["net_roi_pct"], 20.0)
-            + 30.0 * sat(c["flip_rate_pct"] / 100.0, 0.20)
-            + 20.0 * sat(max(0.0, ((c["fair_value"] - c["buy_now"]) / max(1, c["fair_value"])) * 100.0), 15.0)
-            + 10.0 * sat(c["daily_sold_est"], 12.0)
-            + 5.0 * sat((c["net_profit"] * c["rec_qty"]) / 10000.0, 0.5)
-        ),
-        reverse=True,
-    )
-    add_top(low_budget, 60)
-
-    fast_movers = sorted(
-        clean,
-        key=lambda c: (
-            40.0 * sat(c["flip_rate_pct"] / 100.0, 0.20)
-            + 30.0 * sat(c["daily_sold_est"], 15.0)
-            + 20.0 * sat(c["net_roi_pct"], 15.0)
-            + 10.0 * sat((c["net_profit"] * c["rec_qty"]) / 10000.0, 2.0)
-        ),
-        reverse=True,
-    )
-    add_top(fast_movers, 50)
-
-    high_profit = sorted(clean, key=lambda c: c["net_profit"] * c["rec_qty"], reverse=True)
-    add_top(high_profit, 40)
-
-    if len(selected) < max_total:
-        add_top(sorted(candidates, key=lambda x: x["score"], reverse=True), max_total - len(selected))
-
-    result = list(selected.values())
-    result.sort(key=lambda x: x["score"], reverse=True)
-    return result
-
-
 def build_cycle_watchlist(
     hist_by_item: dict,
     snap_meta: dict,
@@ -797,12 +832,10 @@ def build_cycle_watchlist(
     latest_ts: int,
     hours_span: float,
     snaps_in_48h: int,
-    v2_valid_ids: set,
-    v2_hours: float,
-    v1_valid_ids: set,
-    v1_hours: float,
-    max_total: int = 150,
+    sales_ctx: tuple,
+    max_total: int = 180,
 ) -> list:
+    v3_ids, v3_h, v2_ids, v2_h, v1_ids, v1_h = sales_ctx
     cutoff_48h = latest_ts - 48 * 3600
     cutoff_72h = latest_ts - 72 * 3600
     cutoff_7d = latest_ts - 7 * 86400
@@ -835,16 +868,19 @@ def build_cycle_watchlist(
         vm = vendor_map.get(item_id, (f"Item #{item_id}", 0, "COMMON", "", "", 0, 1))
         name, vendor_price, quality, item_class, icon_url = vm[0], vm[1], vm[2], vm[3], vm[4]
         clean_icon = "" if icon_url == "NONE" else icon_url
+        is_core_trade = is_consumable_or_craft(item_class)
+        if not is_core_trade and item_class:
+            flags.append("NICHE")
 
         avg_cnt = statistics.mean(r[7] for r in h)
         ref_label = "P10" if avg_cnt >= 10 else "P25"
         hist_refs = [calc_ref_price(r[3], r[4], r[7]) for r in h]
-        fair_value = int(statistics.median(hist_refs))
+        fair_value = calc_tsm_trimmed_median(hist_refs)
         if fair_value <= 0:
             continue
 
-        daily_sold = calc_daily_sold(h, v2_valid_ids, v2_hours, v1_valid_ids, v1_hours)
-        if daily_sold < 1.5:
+        daily_sold = calc_daily_sold(h, v3_ids, v3_h, v2_ids, v2_h, v1_ids, v1_h)
+        if daily_sold < 2.0:
             continue
         daily_turnover = min(1.0, daily_sold / max(1.0, avg_qty))
         if daily_sold < 5.0:
@@ -852,14 +888,15 @@ def build_cycle_watchlist(
 
         cur_row = h[-1]
         cur_qty = cur_row[6]
-        if cur_qty > avg_qty * 2.0 and cur_qty >= 20:
+        stock_ratio = cur_qty / max(1.0, avg_qty)
+        if stock_ratio > 1.8 and cur_qty >= 20:
             flags.append("SELL_WALL")
 
         refs_48h = [calc_ref_price(r[3], r[4], r[7]) for r in h if snap_meta[r[0]][0] >= cutoff_48h]
         refs_old = [calc_ref_price(r[3], r[4], r[7]) for r in h if snap_meta[r[0]][0] < cutoff_48h]
-        med_48h = int(statistics.median(refs_48h)) if refs_48h else fair_value
+        med_48h = calc_tsm_trimmed_median(refs_48h) if refs_48h else fair_value
         if hours_span >= 48.0 and snaps_in_48h >= 20 and len(refs_48h) >= 8 and len(refs_old) >= 8:
-            med_old = statistics.median(refs_old)
+            med_old = calc_tsm_trimmed_median(refs_old)
             if med_old > 0 and med_48h < med_old * 0.85:
                 flags.append("DOWNTREND")
                 fair_value = min(fair_value, med_48h)
@@ -913,12 +950,17 @@ def build_cycle_watchlist(
         if cycles_raw < 2 or recent_cycles < 1:
             continue
 
-        expected_relists = min(5.0, max(0.25, (1.0 / max(daily_turnover, 0.05)) - 1.0))
-        est_deposit = int(vendor_price * 0.30 * expected_relists)
-        net_profit = int(target_sell * (1.0 - AH_CUT) - target_buy - est_deposit)
+        gross_margin = int(target_sell * (1.0 - AH_CUT) - target_buy)
+        if gross_margin <= 0:
+            continue
+
+        est_deposit, rec_dur, d2, d8, d24, high_dep = evaluate_forever_deposit(
+            vendor_price, gross_margin, daily_turnover
+        )
+        net_profit = gross_margin - est_deposit
         if net_profit <= 0:
             continue
-        if est_deposit > net_profit * 0.25:
+        if high_dep:
             flags.append("HIGH_DEPOSIT")
 
         net_roi = (net_profit / target_buy) * 100.0
@@ -931,19 +973,24 @@ def build_cycle_watchlist(
         if total_profit_copper < MIN_CYCLE_PROFIT_COPPER:
             continue
 
+        # Neue kalibrierte Zyklus-Formel (30 Zyklen / 25 Liquiditaet / 20 ROI / 15 Gewinn / 10 Bestand)
         total_profit_g = total_profit_copper / 10000.0
+        stock_pts = 10.0 * max(0.0, min(1.0, 1.30 - 0.50 * stock_ratio))
         raw_score = (
-            25.0 * sat(cycles_eff, 2.0)
-            + 25.0 * sat(net_roi, 25.0)
-            + 20.0 * sat(daily_turnover, 0.20)
-            + 15.0 * sat(daily_sold, 12.0)
+            30.0 * sat(cycles_eff, 2.0)
+            + 15.0 * sat(daily_turnover, 0.20)
+            + 10.0 * sat(daily_sold, 15.0)
+            + 20.0 * sat(net_roi, 25.0)
             + 15.0 * sat(total_profit_g, 5.0)
+            + stock_pts
         )
         penalty = (
             (15.0 if "HIGH_DEPOSIT" in flags else 0.0)
             + (10.0 if "LOW_LIQ" in flags else 0.0)
+            + (12.0 if "SELL_WALL" in flags else 0.0)
             + (25.0 if "DOWNTREND" in flags else 0.0)
             + (25.0 if "SUFFIX_GEAR" in flags else 0.0)
+            + (12.0 if "NICHE" in flags else 0.0)
             + (8.0 * timeouts_eff)
         )
         score = max(1.0, min(99.0, raw_score - penalty))
@@ -989,12 +1036,14 @@ def build_cycle_watchlist(
                 "buy_now": target_buy, "max_buy": live_max_buy, "cur_buy": cur_buy,
                 "cur_min": cur_row[2], "live_avail_qty": z_avail,
                 "dist_pct": round(dist_pct, 1), "fair_value": fair_value,
-                "target_sell": target_sell, "est_deposit": est_deposit,
-                "net_profit": net_profit, "net_roi_pct": round(net_roi, 1),
-                "daily_sold_est": round(daily_sold, 1),
-                "flip_rate_pct": round(daily_turnover * 100.0, 1), "cur_qty": cur_qty,
-                "bottom_qty": z_avail, "base_rec_qty": base_rec_qty, "rec_qty": rec_qty,
-                "book": book_export,
+                "target_sell": target_sell, "vendor_sell_price": vendor_price,
+                "dep_2h": d2, "dep_8h": d8, "dep_24h": d24, "rec_duration": rec_dur,
+                "est_deposit": est_deposit, "net_profit": net_profit,
+                "net_roi_pct": round(net_roi, 1), "daily_sold_est": round(daily_sold, 1),
+                "flip_rate_pct": round(daily_turnover * 100.0, 1),
+                "stock_ratio_pct": round(stock_ratio * 100.0, 0),
+                "cur_qty": cur_qty, "bottom_qty": z_avail,
+                "base_rec_qty": base_rec_qty, "rec_qty": rec_qty, "book": book_export,
                 "best_buy_window": f"{WEEKDAYS_DE[best_buy_key[0]]} {best_buy_key[1]:02d}-{best_buy_key[1]+4:02d}h",
                 "best_sell_window": f"{WEEKDAYS_DE[best_sell_key[0]]} {best_sell_key[1]:02d}-{best_sell_key[1]+4:02d}h",
                 "flags": flags, "history": history_export, "heatmap": heatmap,
@@ -1011,11 +1060,9 @@ def build_vendor_flips(
     snap_meta: dict,
     vendor_map: dict,
     order_books: dict,
-    v2_valid_ids: set,
-    v2_hours: float,
-    v1_valid_ids: set,
-    v1_hours: float,
+    sales_ctx: tuple,
 ) -> list:
+    v3_ids, v3_h, v2_ids, v2_h, v1_ids, v1_h = sales_ctx
     results = []
 
     for item_id, (fallback_cost, cities_dict) in VENDOR_CATALOG.items():
@@ -1036,9 +1083,9 @@ def build_vendor_flips(
         avg_cnt = statistics.mean(r[7] for r in h) if h else (cur_row[6] if cur_row else 0)
         ref_label = "P10" if avg_cnt >= 10 else "P25"
         hist_refs = [calc_ref_price(r[3], r[4], r[7]) for r in h] if h else []
-        fair_value = int(statistics.median(hist_refs)) if hist_refs else 0
+        fair_value = calc_tsm_trimmed_median(hist_refs) if hist_refs else 0
 
-        daily_sold = calc_daily_sold(h, v2_valid_ids, v2_hours, v1_valid_ids, v1_hours) if h else 0.0
+        daily_sold = calc_daily_sold(h, v3_ids, v3_h, v2_ids, v2_h, v1_ids, v1_h) if h else 0.0
         avg_qty = max(1.0, statistics.mean(r[6] for r in h)) if h else (cur_row[5] if cur_row else 1.0)
         daily_turnover = min(1.0, daily_sold / avg_qty) if daily_sold > 0 else 0.0
 
@@ -1059,10 +1106,11 @@ def build_vendor_flips(
             fair_value = ref_now or sell_est
 
         vendor_sell_val = sell_price if sell_price > 0 else max(1, vendor_cost // 4)
-        expected_relists = min(4.0, max(0.25, (1.0 / max(daily_turnover, 0.10)) - 1.0)) if daily_turnover > 0 else 1.0
-        est_deposit = int(vendor_sell_val * 0.30 * expected_relists)
-
-        net_profit = int(sell_est * (1.0 - AH_CUT) - vendor_cost - est_deposit)
+        gross_margin = int(sell_est * (1.0 - AH_CUT) - vendor_cost)
+        est_deposit, rec_dur, d2, d8, d24, _ = evaluate_forever_deposit(
+            vendor_sell_val, max(1, gross_margin), max(daily_turnover, 0.12)
+        )
+        net_profit = gross_margin - est_deposit
         net_roi = (net_profit / vendor_cost) * 100.0
         est_daily_qty = max(1, min(200, int(round(daily_sold * 0.35)))) if daily_sold >= 1.0 else 1
         est_daily_profit = net_profit * est_daily_qty
@@ -1088,41 +1136,24 @@ def build_vendor_flips(
 
         results.append(
             {
-                "mode": "vendor",
-                "item_id": item_id,
-                "name": name,
-                "quality": quality,
-                "item_class": item_class,
-                "icon_url": clean_icon,
-                "ref_label": ref_label,
-                "vendor_cost": vendor_cost,
-                "buy_now": vendor_cost,
-                "vendor_zone": default_city["zone"],
-                "vendor_npc": default_city["npc"],
-                "cities": cities_dict,
-                "out_of_stock": out_of_stock,
-                "cur_min": cur_min,
-                "ref_now": ref_now,
-                "fair_value": fair_value,
-                "target_sell": sell_est,
-                "est_deposit": est_deposit,
-                "net_profit": net_profit,
-                "net_roi_pct": round(net_roi, 1),
+                "mode": "vendor", "item_id": item_id, "name": name, "quality": quality,
+                "item_class": item_class, "icon_url": clean_icon, "ref_label": ref_label,
+                "vendor_cost": vendor_cost, "buy_now": vendor_cost,
+                "vendor_sell_price": vendor_sell_val, "dep_2h": d2, "dep_8h": d8, "dep_24h": d24,
+                "rec_duration": rec_dur, "vendor_zone": default_city["zone"],
+                "vendor_npc": default_city["npc"], "cities": cities_dict,
+                "out_of_stock": out_of_stock, "cur_min": cur_min, "ref_now": ref_now,
+                "fair_value": fair_value, "target_sell": sell_est, "est_deposit": est_deposit,
+                "net_profit": net_profit, "net_roi_pct": round(net_roi, 1),
                 "daily_sold_est": round(daily_sold, 1),
                 "flip_rate_pct": round(daily_turnover * 100.0, 1),
-                "est_daily_qty": est_daily_qty,
-                "rec_qty": est_daily_qty,
-                "base_rec_qty": est_daily_qty,
-                "est_daily_profit": est_daily_profit,
-                "cur_qty": cur_qty,
-                "bottom_qty": cur_bottom_qty,
-                "listing_count": cur_cnt,
-                "book": tiers,
-                "best_buy_window": "Jederzeit (NPC)",
+                "est_daily_qty": est_daily_qty, "rec_qty": est_daily_qty,
+                "base_rec_qty": est_daily_qty, "est_daily_profit": est_daily_profit,
+                "cur_qty": cur_qty, "bottom_qty": cur_bottom_qty, "listing_count": cur_cnt,
+                "book": tiers, "best_buy_window": "Jederzeit (NPC)",
                 "best_sell_window": best_sell_win,
                 "flags": ["LEER_AH"] if out_of_stock else [],
-                "history": history_export,
-                "heatmap": heatmap,
+                "history": history_export, "heatmap": heatmap,
             }
         )
 
@@ -1140,15 +1171,15 @@ def load_vendor_map(cur: sqlite3.Cursor) -> dict:
     }
 
 
-def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> None:
+def build_export(conn: sqlite3.Connection, token: str, max_live: int = 80) -> None:
     cur = conn.cursor()
     latest_row = cur.execute(
-        "SELECT id, ts_utc, total_listings FROM snapshots ORDER BY ts_utc DESC LIMIT 1"
+        "SELECT id, ts_utc, total_listings, COALESCE(blizzard_ts, 0) FROM snapshots ORDER BY ts_utc DESC LIMIT 1"
     ).fetchone()
     if not latest_row:
         return
 
-    latest_id, latest_ts, latest_listings = latest_row
+    latest_id, latest_ts, latest_listings, latest_blizz_ts = latest_row
     min_window_ts = latest_ts - (KEEP_DAYS * 86400)
 
     snaps = cur.execute(
@@ -1170,11 +1201,14 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
     cutoff_72h = latest_ts - (72 * 3600)
     snaps_in_48h = sum(1 for s in snaps if s[1] >= cutoff_48h)
 
-    v2_valid_ids = {s[0] for s in snaps if s[5] >= 2 and s[6] == 1 and s[7] > 0}
-    v2_hours = sum(s[7] for s in snaps if s[0] in v2_valid_ids) / 3600.0
+    v3_ids = {s[0] for s in snaps if s[5] >= 3 and s[6] == 1 and s[7] > 0}
+    v3_h = sum(s[7] for s in snaps if s[0] in v3_ids) / 3600.0
+    v2_ids = {s[0] for s in snaps if s[5] == 2 and s[6] == 1 and s[7] > 0}
+    v2_h = sum(s[7] for s in snaps if s[0] in v2_ids) / 3600.0
     v1_snaps = [s for s in snaps if s[5] < 2]
-    v1_valid_ids = {s[0] for s in v1_snaps}
-    v1_hours = max(1.0, (v1_snaps[0][1] - v1_snaps[-1][1]) / 3600.0) if len(v1_snaps) >= 2 else 0.0
+    v1_ids = {s[0] for s in v1_snaps}
+    v1_h = max(1.0, (v1_snaps[0][1] - v1_snaps[-1][1]) / 3600.0) if len(v1_snaps) >= 2 else 0.0
+    sales_ctx = (v3_ids, v3_h, v2_ids, v2_h, v1_ids, v1_h)
 
     order_books = load_live_order_books(cur)
 
@@ -1212,114 +1246,54 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
     is_collecting = len(snaps) < 2 or total_market_sold == 0
     candidates = []
 
+    # TAB 2: KRASSE DEALS (streng verschaerfte Live-Schnaeppchen)
     for (
         item_id, cur_min, cur_p10, cur_p25, cur_med,
         cur_qty, cur_cnt, cur_bottom_qty, cur_suffix,
     ) in latest_rows:
+        if is_collecting:
+            break
         h = hist_by_item.get(item_id, [])
-        if not h:
+        if len(h) < 12:
             continue
         h.sort(key=lambda r: snap_meta[r[0]][0])
 
-        flags = []
-        is_bait = cur_min < cur_p10 * 0.65 and cur_cnt >= 4
-        if is_bait:
-            flags.append("BAIT")
-        min_tier_price = int(cur_p10 * 0.65) if is_bait else 1
-
-        has_suffix = cur_suffix == 1 or any(r[9] == 1 for r in h)
-        if has_suffix:
-            flags.append("SUFFIX_GEAR")
+        # Strenge Ausschluesse: keine Lockangebote, keine Random-Suffix-Items
+        if cur_min < cur_p10 * 0.65 and cur_cnt >= 4:
+            continue
+        if cur_suffix == 1 or any(r[9] == 1 for r in h):
+            continue
 
         vm = vendor_map.get(item_id, (f"Item #{item_id}", 0, "COMMON", "", "", 0, 1))
         name, vendor_price, quality, item_class, icon_url = vm[0], vm[1], vm[2], vm[3], vm[4]
         clean_icon = "" if icon_url == "NONE" else icon_url
 
-        tiers = order_books.get(item_id) or [[cur_p10 if is_bait else cur_min, max(1, cur_bottom_qty)]]
-        h_72h = [r for r in h if snap_meta[r[0]][0] >= cutoff_72h]
-        history_export = [
-            [snap_meta[r[0]][0], r[2], calc_ref_price(r[3], r[4], r[7]), r[5], r[6]]
-            for r in h
-        ]
-
-        if is_collecting:
-            ref_now = cur_p25 if cur_p25 > 0 else cur_p10
-            if cur_cnt < 5 or ref_now <= 0:
-                continue
-            target_sell = ref_now
-            est_deposit = int(vendor_price * 0.30 * 0.5)
-            net_proceeds = target_sell * (1.0 - AH_CUT) - est_deposit
-            max_roi_buy = int(net_proceeds / (1.0 + MIN_LIVE_TIER_ROI))
-            if max_roi_buy <= 0:
-                continue
-
-            max_qty_target = max(1, min(10, cur_qty // 4))
-            base_qty, _, _, _, avail_qty, book_tiers = walk_order_book(
-                tiers, max_roi_buy, max_qty_target, 10**12, min_unit_price=min_tier_price
-            )
-            rec_qty, avg_buy, max_buy, _, _, _ = walk_order_book(
-                tiers, max_roi_buy, max_qty_target, DEFAULT_MAX_INVEST_COPPER, min_unit_price=min_tier_price
-            )
-            if rec_qty <= 0 or avg_buy <= 0:
-                continue
-            net_profit = int(net_proceeds - avg_buy)
-            if net_profit <= 0:
-                continue
-            net_roi = (net_profit / avg_buy) * 100.0
-            if net_roi < 8.0:
-                continue
-            total_profit_g = (net_profit * rec_qty) / 10000.0
-            penalty = (25.0 if has_suffix else 0.0) + (20.0 if is_bait else 0.0)
-            raw_score = 20.0 * sat(total_profit_g, 3.0) + 30.0 * sat(net_roi, 20.0) + 15.0 * sat(cur_cnt, 12.0)
-            score = max(1.0, min(65.0, raw_score - penalty))
-            candidates.append(
-                {
-                    "mode": "live", "item_id": item_id, "name": name, "quality": quality,
-                    "item_class": item_class, "icon_url": clean_icon,
-                    "ref_label": "P25" if cur_p25 > 0 else "P10", "score": round(score, 1),
-                    "buy_now": avg_buy, "max_buy": max_buy, "cur_min": cur_min,
-                    "fair_value": ref_now, "target_sell": target_sell,
-                    "est_deposit": est_deposit, "net_profit": net_profit,
-                    "net_roi_pct": round(net_roi, 1), "daily_sold_est": 0.0,
-                    "flip_rate_pct": 0.0, "cur_qty": cur_qty, "bottom_qty": avail_qty,
-                    "base_rec_qty": max(1, base_qty), "rec_qty": rec_qty,
-                    "book": book_tiers, "entry_pct": 50.0, "hist_min_p30": max_roi_buy,
-                    "best_buy_window": "Sammelt Daten...", "best_sell_window": "Sammelt Daten...",
-                    "flags": flags, "history": history_export, "heatmap": {},
-                }
-            )
-            continue
-
-        if len(h) < 2:
-            continue
-
         avg_cnt = statistics.mean(r[7] for r in h)
         avg_qty = max(1.0, statistics.mean(r[6] for r in h))
+        stock_ratio = cur_qty / avg_qty
+        if stock_ratio > 2.2 and cur_qty >= 20:
+            continue
+
         is_bulk = avg_qty >= 10.0
         ref_label = "P10" if avg_cnt >= 10 else "P25"
         hist_refs = [calc_ref_price(r[3], r[4], r[7]) for r in h]
-        fair_value = int(statistics.median(hist_refs))
+        fair_value = calc_tsm_trimmed_median(hist_refs)
         if fair_value <= 0:
             continue
 
-        daily_sold = calc_daily_sold(h, v2_valid_ids, v2_hours, v1_valid_ids, v1_hours)
-        if daily_sold < 1.5:
+        daily_sold = calc_daily_sold(h, v3_ids, v3_h, v2_ids, v2_h, v1_ids, v1_h)
+        if daily_sold < MIN_LIVE_DAILY_SOLD:
             continue
         daily_turnover = min(1.0, daily_sold / avg_qty)
 
-        if cur_qty > avg_qty * 2.0 and cur_qty >= 20:
-            flags.append("SELL_WALL")
-        if daily_sold < 5.0:
-            flags.append("LOW_LIQ")
-
+        # Kein Downtrend erlaubt
         refs_48h = [calc_ref_price(r[3], r[4], r[7]) for r in h if snap_meta[r[0]][0] >= cutoff_48h]
         refs_old = [calc_ref_price(r[3], r[4], r[7]) for r in h if snap_meta[r[0]][0] < cutoff_48h]
-        med_48h = int(statistics.median(refs_48h)) if refs_48h else fair_value
         if hours_span >= 48.0 and snaps_in_48h >= 20 and len(refs_48h) >= 8 and len(refs_old) >= 8:
-            med_old = statistics.median(refs_old)
-            if med_old > 0 and med_48h < med_old * 0.85:
-                flags.append("DOWNTREND")
-                fair_value = min(fair_value, med_48h)
+            med_48h = calc_tsm_trimmed_median(refs_48h)
+            med_old = calc_tsm_trimmed_median(refs_old)
+            if med_old > 0 and med_48h < med_old * 0.88:
+                continue
 
         slot_prices = defaultdict(list)
         for r in h:
@@ -1328,14 +1302,14 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         slot_medians = {k: int(statistics.median(v)) for k, v in slot_prices.items()}
         best_buy_key = min(slot_medians, key=slot_medians.get)
         best_sell_key = max(slot_medians, key=slot_medians.get)
-        target_sell = int(min(fair_value * 1.05, slot_medians[best_sell_key]))
+        target_sell = int(min(fair_value * 1.03, slot_medians[best_sell_key]))
 
+        h_72h = [r for r in h if snap_meta[r[0]][0] >= cutoff_72h]
         refs_72h_sorted = sorted(calc_ref_price(r[3], r[4], r[7]) for r in h_72h)
         if len(refs_72h_sorted) >= 4:
             target_sell = min(target_sell, percentile_sorted(refs_72h_sorted, 0.85))
-        if "DOWNTREND" in flags:
-            target_sell = min(target_sell, int(med_48h * 1.02))
 
+        # Strenger Rebound-Beweis in den letzten 72h (mind. 2 Bloecke & 1x in 48h)
         if hours_span >= 24.0 and len(h_72h) >= 6 and target_sell > 0:
             rebound_thr = target_sell * 0.95
             touched_blocks = set()
@@ -1347,69 +1321,87 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
                     if ts_r >= cutoff_48h:
                         touched_48h = True
             if len(touched_blocks) < 2 or (hours_span >= 48.0 and not touched_48h):
-                flags.append("NO_REBOUND")
-                target_sell = min(target_sell, percentile_sorted(refs_72h_sorted, 0.65))
+                continue
 
-        expected_relists = min(5.0, max(0.25, (1.0 / max(daily_turnover, 0.05)) - 1.0))
-        est_deposit = int(vendor_price * 0.30 * expected_relists)
+        tiers = order_books.get(item_id) or [[cur_min, max(1, cur_bottom_qty)]]
+        tsm_live = calc_tsm_book_market(tiers)
+        if tsm_live > 0:
+            target_sell = min(target_sell, int(max(fair_value, tsm_live) * 1.02))
+
+        gross_est = max(1, int(target_sell * (1.0 - AH_CUT) - cur_min))
+        est_deposit, rec_dur, d2, d8, d24, high_dep = evaluate_forever_deposit(
+            vendor_price, gross_est, daily_turnover
+        )
         net_proceeds = target_sell * (1.0 - AH_CUT) - est_deposit
         if net_proceeds <= 0:
             continue
 
+        # Preisstufe muss mind. 15% ROI liefern UND im untersten 15%-Band der Historie liegen
         max_roi_buy = int(net_proceeds / (1.0 + MIN_LIVE_TIER_ROI))
         hist_band_vals = sorted(fill_buy_row(r, is_bulk) for r in h)
-        hist_p30 = percentile_sorted(hist_band_vals, ENTRY_BAND_PCT)
-        max_tier_price = min(max_roi_buy, hist_p30) if (len(h) >= 12 and hist_p30 > 0) else max_roi_buy
+        hist_p15 = percentile_sorted(hist_band_vals, LIVE_ENTRY_BAND_PCT)
+        max_tier_price = min(max_roi_buy, hist_p15) if hist_p15 > 0 else max_roi_buy
         if max_tier_price <= 0:
             continue
 
         max_qty_target = max(1, int(min(cur_qty * 0.25, max(1.0, daily_sold * 0.35))))
         base_qty, _, _, _, avail_qty, book_tiers = walk_order_book(
-            tiers, max_tier_price, max_qty_target, 10**12, min_unit_price=min_tier_price
+            tiers, max_tier_price, max_qty_target, 10**12
         )
         rec_qty, avg_buy, max_buy, _, _, _ = walk_order_book(
-            tiers, max_tier_price, max_qty_target, DEFAULT_MAX_INVEST_COPPER, min_unit_price=min_tier_price
+            tiers, max_tier_price, max_qty_target, DEFAULT_MAX_INVEST_COPPER
         )
         if rec_qty <= 0 or avg_buy <= 0:
             continue
-
-        net_profit = int(net_proceeds - avg_buy)
-        if net_profit <= 0:
+        if is_bulk and rec_qty < 3:
             continue
 
+        gross_margin = int(target_sell * (1.0 - AH_CUT) - avg_buy)
+        est_deposit, rec_dur, d2, d8, d24, high_dep = evaluate_forever_deposit(
+            vendor_price, gross_margin, daily_turnover
+        )
+        net_profit = gross_margin - est_deposit
         total_profit_copper = net_profit * rec_qty
-        if cur_qty >= 20 and cur_cnt >= 5 and rec_qty < 3 and total_profit_copper < 20000:
+        if net_profit <= 0 or total_profit_copper < MIN_LIVE_PACK_PROFIT:
             continue
-
-        if est_deposit > net_profit * 0.25:
-            flags.append("HIGH_DEPOSIT")
 
         net_roi = (net_profit / avg_buy) * 100.0
         discount_pct = ((fair_value - avg_buy) / fair_value) * 100.0
-        if net_roi < 8.0:
+        if net_roi < MIN_LIVE_NET_ROI or discount_pct < MIN_LIVE_DISCOUNT_PCT:
             continue
+
+        flags = []
+        if high_dep:
+            flags.append("HIGH_DEPOSIT")
+        if stock_ratio > 1.6 and cur_qty >= 20:
+            flags.append("SELL_WALL")
+        if not is_consumable_or_craft(item_class) and item_class:
+            flags.append("NICHE")
 
         cheaper_cnt = sum(1 for v in hist_band_vals if v < avg_buy)
         entry_pct = round((cheaper_cnt / len(hist_band_vals)) * 100.0, 1) if hist_band_vals else 50.0
-
         total_profit_g = total_profit_copper / 10000.0
+
         raw_score = (
-            15.0 * sat(total_profit_g, 3.0)
-            + 25.0 * sat(daily_turnover, 0.20)
-            + 25.0 * sat(net_roi, 20.0)
-            + 20.0 * sat(max(0.0, discount_pct), 15.0)
+            25.0 * sat(net_roi, 30.0)
+            + 25.0 * sat(discount_pct, 25.0)
+            + 20.0 * sat(daily_turnover, 0.20)
             + 15.0 * sat(daily_sold, 12.0)
+            + 15.0 * sat(total_profit_g, 5.0)
         )
         penalty = (
-            (12.0 if "SELL_WALL" in flags else 0.0)
-            + (15.0 if "HIGH_DEPOSIT" in flags else 0.0)
-            + (10.0 if "LOW_LIQ" in flags else 0.0)
-            + (18.0 if "DOWNTREND" in flags else 0.0)
-            + (12.0 if "NO_REBOUND" in flags else 0.0)
-            + (20.0 if "BAIT" in flags else 0.0)
-            + (25.0 if "SUFFIX_GEAR" in flags else 0.0)
+            (15.0 if "HIGH_DEPOSIT" in flags else 0.0)
+            + (12.0 if "SELL_WALL" in flags else 0.0)
+            + (10.0 if "NICHE" in flags else 0.0)
         )
         score = max(1.0, min(99.0, raw_score - penalty))
+        if score < 45.0:
+            continue
+
+        history_export = [
+            [snap_meta[r[0]][0], r[2], calc_ref_price(r[3], r[4], r[7]), r[5], r[6]]
+            for r in h
+        ]
         heatmap = {f"{wd}_{blk}": price for (wd, blk), price in slot_medians.items()}
 
         candidates.append(
@@ -1418,29 +1410,33 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
                 "item_class": item_class, "icon_url": clean_icon, "ref_label": ref_label,
                 "score": round(score, 1), "buy_now": avg_buy, "max_buy": max_buy,
                 "cur_min": cur_min, "fair_value": fair_value, "target_sell": target_sell,
-                "est_deposit": est_deposit, "net_profit": net_profit,
+                "vendor_sell_price": vendor_price, "dep_2h": d2, "dep_8h": d8, "dep_24h": d24,
+                "rec_duration": rec_dur, "est_deposit": est_deposit, "net_profit": net_profit,
                 "net_roi_pct": round(net_roi, 1), "daily_sold_est": round(daily_sold, 1),
-                "flip_rate_pct": round(daily_turnover * 100.0, 1), "cur_qty": cur_qty,
-                "bottom_qty": avail_qty, "base_rec_qty": max(1, base_qty), "rec_qty": rec_qty,
-                "book": book_tiers, "entry_pct": entry_pct, "hist_min_p30": hist_p30,
+                "flip_rate_pct": round(daily_turnover * 100.0, 1),
+                "stock_ratio_pct": round(stock_ratio * 100.0, 0),
+                "cur_qty": cur_qty, "bottom_qty": avail_qty,
+                "base_rec_qty": max(1, base_qty), "rec_qty": rec_qty, "book": book_tiers,
+                "entry_pct": entry_pct, "hist_min_p30": hist_p15,
                 "best_buy_window": f"{WEEKDAYS_DE[best_buy_key[0]]} {best_buy_key[1]:02d}-{best_buy_key[1]+4:02d}h",
                 "best_sell_window": f"{WEEKDAYS_DE[best_sell_key[0]]} {best_sell_key[1]:02d}-{best_sell_key[1]+4:02d}h",
                 "flags": flags, "history": history_export, "heatmap": heatmap,
             }
         )
 
-    top = select_diversified_pool(candidates, max_total=max_total)
+    candidates.sort(key=lambda x: x["score"], reverse=True)
+    top = candidates[:max_live]
+
     cyclic_top = (
         []
         if is_collecting
         else build_cycle_watchlist(
             hist_by_item, snap_meta, vendor_map, order_books, latest_ts, hours_span,
-            snaps_in_48h, v2_valid_ids, v2_hours, v1_valid_ids, v1_hours, max_total=150,
+            snaps_in_48h, sales_ctx, max_total=180,
         )
     )
 
-    # Metadaten inkl. exakter API-Kaufpreise VOR dem NPC-Export nachladen
-    priority_ids = [c["item_id"] for c in top] + [c["item_id"] for c in cyclic_top]
+    priority_ids = [c["item_id"] for c in cyclic_top] + [c["item_id"] for c in top]
     fetch_missing_item_meta(
         conn, token,
         priority_ids=priority_ids,
@@ -1459,8 +1455,7 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
                 c["icon_url"] = "" if vm[4] == "NONE" else (vm[4] or "")
 
     vendor_flips = build_vendor_flips(
-        latest_map, hist_by_item, snap_meta, vendor_map, order_books,
-        v2_valid_ids, v2_hours, v1_valid_ids, v1_hours,
+        latest_map, hist_by_item, snap_meta, vendor_map, order_books, sales_ctx
     )
 
     named_items_cnt = cur.execute(
@@ -1473,6 +1468,7 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
         "house_id": HOUSE_ID,
         "status": "collecting" if is_collecting else "ready",
         "updated_utc": latest_ts,
+        "blizzard_utc": latest_blizz_ts if latest_blizz_ts > 0 else latest_ts,
         "snapshots": len(snaps),
         "hours_span": round(hours_span, 1),
         "total_listings": latest_listings,
@@ -1486,7 +1482,7 @@ def build_export(conn: sqlite3.Connection, token: str, max_total: int = 240) -> 
     with open(EXPORT_JSON_PATH, "w", encoding="utf-8") as f:
         json.dump(export_payload, f, ensure_ascii=False, separators=(",", ":"))
     print(
-        f"[EXPORT OK] {len(top)} Live-Flips (VWAP), {len(cyclic_top)} Zyklus-Watchlist, "
+        f"[EXPORT OK] {len(cyclic_top)} Zyklus-Items, {len(top)} Krasse Deals, "
         f"{len(vendor_flips)} NPC-Items, {len(all_latest_ids)} aktive Items ({named_items_cnt} benannt)."
     )
 
