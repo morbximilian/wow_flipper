@@ -6,83 +6,73 @@ window.addEventListener('error', function(e) {
   }
 });
 
-const STORAGE_KEY = 'wow_forever_flipper_cfg_v4';
+const STORAGE_KEY = 'wow_forever_flipper_cfg_v5';
 const AH_CUT = 0.05;
 const WEEKDAYS_DE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
 const VENDOR_CITIES = {
   sw: {
-    label: 'Sturmwind',
-    short: 'SW',
+    label: 'Sturmwind', short: 'SW',
     desc: 'Zeigt nur NPC-Waren in Sturmwind samt exaktem Händler und Weg zum AH im Handelsdistrikt.'
   },
   if: {
-    label: 'Eisenschmiede',
-    short: 'IF',
+    label: 'Eisenschmiede', short: 'IF',
     desc: 'Zeigt nur NPC-Waren in Eisenschmiede samt Händler und Weg zum AH (Das Gemeine Volk).'
   },
   dar: {
-    label: 'Darnassus',
-    short: 'Darn.',
+    label: 'Darnassus', short: 'Darn.',
     desc: 'Zeigt nur NPC-Waren in Darnassus samt Händler und Weg zur Terrasse der Handwerker.'
   },
   all: {
-    label: 'Alle Städte',
-    short: 'Alle',
+    label: 'Alle Städte', short: 'Alle',
     desc: 'Zeigt alle kuratierten Allianz-NPC-Waren aus Sturmwind, Eisenschmiede und Darnassus.'
   }
 };
 
 const PRESETS = {
   balanced: {
-    label: 'Ausgewogen (C)',
-    desc: 'Kalibrierte Strategie mit 150g Positionslimit, Orderbuch-VWAP und Fokus auf Rendite sowie Umschlag.',
-    weights: { roi: 25, flip: 25, discount: 20, volume: 15, profit: 15 },
-    halfGold: 3.0, penaltyMult: 1.0, maxInvest: 150,
-    filters: { cat: '', minScore: '25', minProfit: '', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
-  },
-  low_budget: {
-    label: 'Kleines Budget',
-    desc: 'Günstige Flips bis 5g Ø-EK (max. 25g pro Position) mit Fokus auf ROI und schnellen Verkauf.',
-    weights: { roi: 35, flip: 30, discount: 20, volume: 10, profit: 5 },
-    halfGold: 0.5, penaltyMult: 1.0, maxInvest: 25,
-    filters: { cat: '', minScore: '20', minProfit: '', minFlip: '10', maxGold: '5', hideBait: true, safeOnly: false }
-  },
-  fast_flip: {
-    label: 'Hoher Umschlag',
-    desc: 'Schnell drehende Items mit hoher Liquidität und täglicher Flip-Rate ab 20 %.',
-    weights: { roi: 15, flip: 40, discount: 10, volume: 25, profit: 10 },
-    halfGold: 2.0, penaltyMult: 1.1, maxInvest: 150,
-    filters: { cat: '', minScore: '20', minProfit: '', minFlip: '20', maxGold: '', hideBait: true, safeOnly: false }
+    label: 'Krasse Deals',
+    desc: 'Streng gefilterte Extrem-Rabatte (≥ 20 % ROI, ≥ 20 % unter TSM-Fair-Value, ≥ 3g Paketgewinn).',
+    weights: { roi: 25, flip: 20, discount: 25, volume: 15, profit: 15 },
+    halfGold: 5.0, penaltyMult: 1.0, maxInvest: 150,
+    filters: { cat: '', minScore: '45', minProfit: '', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
   },
   consumables: {
     label: 'Verbrauch & Handwerk',
-    desc: 'Tränke, Bufffood, Kräuter, Erze, Stoffe und Reagenzien mit solidem Tagesabsatz.',
-    weights: { roi: 20, flip: 30, discount: 10, volume: 20, profit: 20 },
-    halfGold: 2.5, penaltyMult: 1.0, maxInvest: 150,
-    filters: { cat: '__CONSUMABLES_CRAFT__', minScore: '15', minProfit: '', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
+    desc: 'Nur Extrem-Rabatte bei Tränken, Bufffood, Kräutern, Erzen, Stoffen und Reagenzien.',
+    weights: { roi: 20, flip: 30, discount: 20, volume: 15, profit: 15 },
+    halfGold: 3.0, penaltyMult: 1.0, maxInvest: 150,
+    filters: { cat: '__CONSUMABLES_CRAFT__', minScore: '45', minProfit: '', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
+  },
+  low_budget: {
+    label: 'Kleines Budget',
+    desc: 'Günstige Extrem-Deals bis 5g Ø-EK (max. 25g pro Position).',
+    weights: { roi: 35, flip: 25, discount: 25, volume: 10, profit: 5 },
+    halfGold: 1.0, penaltyMult: 1.0, maxInvest: 25,
+    filters: { cat: '', minScore: '40', minProfit: '', minFlip: '10', maxGold: '5', hideBait: true, safeOnly: false }
   },
   high_profit: {
     label: 'Große Margen',
-    desc: 'Höherer Einsatz (500g) mit Fokus auf großen absoluten Goldgewinn und starken Rabatt.',
+    desc: 'Höherer Einsatz (500g) mit Fokus auf großen absoluten Goldgewinn.',
     weights: { roi: 20, flip: 10, discount: 25, volume: 5, profit: 40 },
     halfGold: 12.0, penaltyMult: 1.0, maxInvest: 500,
-    filters: { cat: '', minScore: '20', minProfit: '1', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
+    filters: { cat: '', minScore: '45', minProfit: '1', minFlip: '0', maxGold: '', hideBait: true, safeOnly: false }
   }
 };
 
 const FLAG_INFO = {
-  SELL_WALL: { pts: 12, cyclePts: 0, desc: 'Aktueller Bestand ist mehr als doppelt so hoch wie der Durchschnitt (ab 20 Stk).' },
-  HIGH_DEPOSIT: { pts: 15, cyclePts: 15, desc: 'Geschätzte Relist-Gebühren betragen mehr als 25 % des Netto-Gewinns.' },
+  SELL_WALL: { pts: 12, cyclePts: 12, desc: 'Aktueller Bestand ist deutlich über dem Durchschnitt (Überangebot / Sell-Wall).' },
+  HIGH_DEPOSIT: { pts: 15, cyclePts: 15, desc: 'Hohes Kautions-Risiko bei Ablauf/Abbruch — in WoW: Forever möglichst nur 2h (5 %) oder 8h (20 %) einstellen.' },
   LOW_LIQ: { pts: 10, cyclePts: 10, desc: 'Weniger als 5 geschätzte Verkäufe pro Tag.' },
   DOWNTREND: { pts: 18, cyclePts: 25, desc: 'Der 48h-Median liegt mehr als 15 % unter dem älteren Niveau.' },
   NO_REBOUND: { pts: 12, cyclePts: 0, desc: 'Das Zielpreis-Niveau wurde in den letzten 72h zu selten erreicht.' },
   BAIT: { pts: 20, cyclePts: 0, desc: 'Einzelnes Tiefstangebot lag über 35 % unter P10 (Lockangebot-Risiko).' },
-  SUFFIX_GEAR: { pts: 25, cyclePts: 25, desc: 'Ausrüstung mit Zufalls-Suffixen unter derselben Item-ID.' }
+  SUFFIX_GEAR: { pts: 25, cyclePts: 25, desc: 'Ausrüstung mit Zufalls-Suffixen unter derselben Item-ID.' },
+  NICHE: { pts: 10, cyclePts: 12, desc: 'Keine klassische Handwerks- oder Verbrauchsware (trägerer Absatz).' }
 };
 
 let DATA = null;
-let ACTIVE_TAB = 'flips';
+let ACTIVE_TAB = 'cycles';
 let SELECTED_ID = null;
 let SELECTED_CYCLE_ID = null;
 let SELECTED_VENDOR_ID = null;
@@ -167,6 +157,23 @@ function fmtAxisDate(ts, days) {
   return days <= 3 ? `${base} ${p(d.getHours())}h` : base;
 }
 
+function fmtSecOfDay(sec) {
+  const clamped = Math.max(0, Math.min(86399, Math.round(sec)));
+  const h = Math.floor(clamped / 3600);
+  const m = Math.floor((clamped % 3600) / 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function fmtAgeMinutes(utcTs) {
+  if (!utcTs) return '-';
+  const diffMin = Math.max(0, Math.round((Date.now() / 1000 - utcTs) / 60));
+  if (diffMin < 2) return 'gerade eben';
+  if (diffMin < 60) return `vor ${diffMin} Min.`;
+  const h = Math.floor(diffMin / 60);
+  const m = diffMin % 60;
+  return `vor ${h}h ${m}m`;
+}
+
 window.imgFallback = function(el) {
   const span = document.createElement('span');
   span.className = el.className + ' item-icon-fallback';
@@ -185,7 +192,7 @@ function iconHtml(item, large = false) {
 function isConsumableOrCraft(cls) {
   if (!cls) return false;
   const s = cls.toLowerCase();
-  return ['verbrauch', 'handwerk', 'handel', 'reagenz', 'edelstein', 'consumable', 'trade', 'reagent'].some(k => s.includes(k));
+  return ['verbrauch', 'handwerk', 'handel', 'reagenz', 'edelstein', 'consumable', 'trade', 'reagent', 'gem'].some(k => s.includes(k));
 }
 
 function getNormalizedWeights() {
@@ -216,15 +223,9 @@ function simulateLiveOrderBook(item) {
     const netProfit = Math.round(netProceeds - avgBuy);
     const netRoi = avgBuy > 0 ? (netProfit / avgBuy) * 100 : 0;
     return {
-      bought: qty,
-      avgBuy,
-      maxBuy: item.max_buy || avgBuy,
-      totalCost: avgBuy * qty,
-      totalAvail: item.bottom_qty || qty,
-      netProfit,
-      netRoi: Math.round(netRoi * 10) / 10,
-      tiers: [],
-      canAfford: avgBuy > 0 && avgBuy <= budget
+      bought: qty, avgBuy, maxBuy: item.max_buy || avgBuy, totalCost: avgBuy * qty,
+      totalAvail: item.bottom_qty || qty, netProfit, netRoi: Math.round(netRoi * 10) / 10,
+      tiers: [], canAfford: avgBuy > 0 && avgBuy <= budget
     };
   }
 
@@ -253,15 +254,8 @@ function simulateLiveOrderBook(item) {
     const p0 = Number(item.book[0][0] || item.buy_now || 0);
     const netProfit = Math.round(netProceeds - p0);
     return {
-      bought: 0,
-      avgBuy: p0,
-      maxBuy: p0,
-      totalCost: 0,
-      totalAvail,
-      netProfit,
-      netRoi: p0 > 0 ? Math.round((netProfit / p0) * 1000) / 10 : 0,
-      tiers,
-      canAfford: false
+      bought: 0, avgBuy: p0, maxBuy: p0, totalCost: 0, totalAvail, netProfit,
+      netRoi: p0 > 0 ? Math.round((netProfit / p0) * 1000) / 10 : 0, tiers, canAfford: false
     };
   }
 
@@ -279,13 +273,16 @@ function computeCycleScore(item) {
   const roi = Math.max(0, item.net_roi_pct || 0);
   const turnover = (item.flip_rate_pct || 0) / 100;
   const dailySold = item.daily_sold_est || 0;
+  const stockRatio = (item.stock_ratio_pct !== undefined ? Number(item.stock_ratio_pct) : 100) / 100;
+  const stockPts = 10.0 * Math.max(0, Math.min(1, 1.30 - 0.50 * stockRatio));
 
   const factors = [
-    { name: 'Frische Zyklen (7T-Halbwertszeit)', max: 25, pts: 25 * sat(cyclesEff, 2.0), valText: `${item.cycles_raw || 0} Zyklen (gewichtet: ${fmtNum(cyclesEff, 1)})`, math: `25,0 × ${fmtNum(cyclesEff, 1)} / (${fmtNum(cyclesEff, 1)} + 2,0)` },
-    { name: 'Zyklus-ROI (Ziel-Kauf → Ziel-VK)', max: 25, pts: 25 * sat(roi, 25.0), valText: `${fmtNum(roi, 1)} %`, math: `25,0 × ${fmtNum(roi, 1)} / (${fmtNum(roi, 1)} + 25,0)` },
-    { name: 'Tägliche Flip-Rate', max: 20, pts: 20 * sat(turnover, 0.20), valText: `${fmtNum(item.flip_rate_pct || 0, 1)} % / Tag`, math: `20,0 × ${fmtNum(turnover, 2)} / (${fmtNum(turnover, 2)} + 0,20)` },
-    { name: 'Tagesvolumen', max: 15, pts: 15 * sat(dailySold, 12.0), valText: `~${fmtNum(dailySold, 1)} Verkäufe / Tag`, math: `15,0 × ${fmtNum(dailySold, 1)} / (${fmtNum(dailySold, 1)} + 12,0)` },
-    { name: 'Paketgewinn pro Zyklus', max: 15, pts: 15 * sat(totalProfitG, 5.0), valText: `${fmtGoldPlain(totalProfitCopper)} (×${effQty})`, math: `15,0 × ${fmtNum(totalProfitG, 2)} / (${fmtNum(totalProfitG, 2)} + 5,0)` }
+    { name: 'Frische Zyklen (7T-Halbwertszeit)', max: 30, pts: 30 * sat(cyclesEff, 2.0), valText: `${item.cycles_raw || 0} Zyklen (gewichtet: ${fmtNum(cyclesEff, 1)})`, math: `30,0 × ${fmtNum(cyclesEff, 1)} / (${fmtNum(cyclesEff, 1)} + 2,0)` },
+    { name: 'Zyklus-ROI (Ziel-Kauf → Ziel-VK)', max: 20, pts: 20 * sat(roi, 25.0), valText: `${fmtNum(roi, 1)} %`, math: `20,0 × ${fmtNum(roi, 1)} / (${fmtNum(roi, 1)} + 25,0)` },
+    { name: 'Tägliche Flip-Rate', max: 15, pts: 15 * sat(turnover, 0.20), valText: `${fmtNum(item.flip_rate_pct || 0, 1)} % / Tag`, math: `15,0 × ${fmtNum(turnover, 2)} / (${fmtNum(turnover, 2)} + 0,20)` },
+    { name: 'Tagesvolumen', max: 10, pts: 10 * sat(dailySold, 15.0), valText: `~${fmtNum(dailySold, 1)} Verkäufe / Tag`, math: `10,0 × ${fmtNum(dailySold, 1)} / (${fmtNum(dailySold, 1)} + 15,0)` },
+    { name: 'Paketgewinn pro Zyklus', max: 15, pts: 15 * sat(totalProfitG, 5.0), valText: `${fmtGoldPlain(totalProfitCopper)} (×${effQty})`, math: `15,0 × ${fmtNum(totalProfitG, 2)} / (${fmtNum(totalProfitG, 2)} + 5,0)` },
+    { name: 'Bestands-Spannung (Saddlebag)', max: 10, pts: stockPts, valText: `${Math.round(stockRatio * 100)} % vom Ø-Bestand`, math: `10,0 × clamp(1,30 − 0,50 × ${fmtNum(stockRatio, 2)})` }
   ];
 
   const rawScore = factors.reduce((s, f) => s + f.pts, 0);
@@ -325,21 +322,13 @@ function computeItemScore(item, bookSim = null) {
   const discountPct = item.fair_value > 0 ? ((item.fair_value - buyNow) / item.fair_value) * 100 : 0;
   const posDiscount = Math.max(0, discountPct);
   const dailySold = item.daily_sold_est || 0;
-  const isCollecting = DATA && DATA.status === 'collecting';
-
-  let ep = nw.profit, ef = nw.flip, er = nw.roi, ed = nw.discount, ev = nw.volume;
-  if (isCollecting) {
-    const av = nw.profit + nw.roi + nw.discount;
-    const sc = av > 0 ? 65 / av : 0;
-    ep = nw.profit * sc; er = nw.roi * sc; ed = nw.discount * sc; ef = 0; ev = 0;
-  }
 
   const factors = [
-    { name: 'Netto-ROI (auf realem Ø-EK)', max: er, pts: er * sat(roi, 20.0), valText: `${fmtNum(netRoiPct, 1)} %`, math: `${fmtNum(er, 1)} × ${fmtNum(roi, 1)} / (${fmtNum(roi, 1)} + 20,0)` },
-    { name: 'Tägliche Flip-Rate', max: ef, pts: ef * sat(turnover, 0.20), valText: `${fmtNum(item.flip_rate_pct || 0, 1)} % / Tag`, math: `${fmtNum(ef, 1)} × ${fmtNum(turnover, 2)} / (${fmtNum(turnover, 2)} + 0,20)` },
-    { name: `Fair-Value-Rabatt (${item.ref_label || 'P10/P25'})`, max: ed, pts: ed * sat(posDiscount, 15.0), valText: `${fmtNum(discountPct, 1)} %`, math: `${fmtNum(ed, 1)} × ${fmtNum(posDiscount, 1)} / (${fmtNum(posDiscount, 1)} + 15,0)` },
-    { name: 'Tagesvolumen', max: ev, pts: ev * sat(dailySold, 12.0), valText: `~${fmtNum(dailySold, 1)} Verkäufe / Tag`, math: `${fmtNum(ev, 1)} × ${fmtNum(dailySold, 1)} / (${fmtNum(dailySold, 1)} + 12,0)` },
-    { name: 'Gesamtgewinn pro Flip', max: ep, pts: ep * sat(totalProfitG, CONFIG.halfGold), valText: `${fmtGoldPlain(totalProfitCopper)} (×${effQty})`, math: `${fmtNum(ep, 1)} × ${fmtNum(totalProfitG, 2)} / (${fmtNum(totalProfitG, 2)} + ${fmtNum(CONFIG.halfGold, 1)})` }
+    { name: 'Netto-ROI (auf realem Ø-EK)', max: nw.roi, pts: nw.roi * sat(roi, 30.0), valText: `${fmtNum(netRoiPct, 1)} %`, math: `${fmtNum(nw.roi, 1)} × ${fmtNum(roi, 1)} / (${fmtNum(roi, 1)} + 30,0)` },
+    { name: `Fair-Value-Rabatt (${item.ref_label || 'P10/P25'})`, max: nw.discount, pts: nw.discount * sat(posDiscount, 25.0), valText: `${fmtNum(discountPct, 1)} %`, math: `${fmtNum(nw.discount, 1)} × ${fmtNum(posDiscount, 1)} / (${fmtNum(posDiscount, 1)} + 25,0)` },
+    { name: 'Tägliche Flip-Rate', max: nw.flip, pts: nw.flip * sat(turnover, 0.20), valText: `${fmtNum(item.flip_rate_pct || 0, 1)} % / Tag`, math: `${fmtNum(nw.flip, 1)} × ${fmtNum(turnover, 2)} / (${fmtNum(turnover, 2)} + 0,20)` },
+    { name: 'Tagesvolumen', max: nw.volume, pts: nw.volume * sat(dailySold, 12.0), valText: `~${fmtNum(dailySold, 1)} Verkäufe / Tag`, math: `${fmtNum(nw.volume, 1)} × ${fmtNum(dailySold, 1)} / (${fmtNum(dailySold, 1)} + 12,0)` },
+    { name: 'Gesamtgewinn pro Flip', max: nw.profit, pts: nw.profit * sat(totalProfitG, CONFIG.halfGold), valText: `${fmtGoldPlain(totalProfitCopper)} (×${effQty})`, math: `${fmtNum(nw.profit, 1)} × ${fmtNum(totalProfitG, 2)} / (${fmtNum(totalProfitG, 2)} + ${fmtNum(CONFIG.halfGold, 1)})` }
   ];
 
   const rawScore = factors.reduce((s, f) => s + f.pts, 0);
@@ -348,59 +337,30 @@ function computeItemScore(item, bookSim = null) {
     return { code, pts: info.pts > 0 ? Math.round(info.pts * CONFIG.penaltyMult * 10) / 10 : 0, desc: info.desc };
   });
   const totalPenalty = penalties.reduce((s, p) => s + p.pts, 0);
-  const score = netProfit <= 0 ? 0 : Math.max(1.0, Math.min(isCollecting ? 65.0 : 99.0, rawScore - totalPenalty));
-  return { mode: 'live', score: Math.round(score * 10) / 10, rawScore, totalPenalty, factors, penalties, isCollecting, effQty, totalProfitCopper, buyNow, netProfit };
+  const score = netProfit <= 0 ? 0 : Math.max(1.0, Math.min(99.0, rawScore - totalPenalty));
+  return { mode: 'live', score: Math.round(score * 10) / 10, rawScore, totalPenalty, factors, penalties, isCollecting: false, effQty, totalProfitCopper, buyNow, netProfit };
 }
 
 /* === STADT-ZUORDNUNG & METRIKEN FÜR NPC-HANDEL === */
-function normalizeZone(z) {
-  return z === 'ah_near' ? 'ah_near' : 'district';
-}
+function normalizeZone(z) { return z === 'ah_near' ? 'ah_near' : 'district'; }
 
 function resolveVendorCityInfo(item, cityKey) {
   const cities = item.cities && typeof item.cities === 'object' ? item.cities : null;
   if (!cities) {
-    return {
-      available: true,
-      zone: normalizeZone(item.vendor_zone),
-      npc: item.vendor_npc || '',
-      cityLabel: VENDOR_CITIES[cityKey]?.label || 'Allianz',
-      allEntries: []
-    };
+    return { available: true, zone: normalizeZone(item.vendor_zone), npc: item.vendor_npc || '', cityLabel: VENDOR_CITIES[cityKey]?.label || 'Allianz', allEntries: [] };
   }
-
   const orderedKeys = ['sw', 'if', 'dar'].filter(k => cities[k]);
   const allEntries = orderedKeys.map(k => ({
-    key: k,
-    label: VENDOR_CITIES[k].label,
-    short: VENDOR_CITIES[k].short,
-    zone: normalizeZone(cities[k].zone),
-    npc: cities[k].npc || ''
+    key: k, label: VENDOR_CITIES[k].label, short: VENDOR_CITIES[k].short,
+    zone: normalizeZone(cities[k].zone), npc: cities[k].npc || ''
   }));
-
   if (cityKey === 'all') {
     const anyAhNear = allEntries.some(e => e.zone === 'ah_near');
-    const summaryNpc = allEntries.map(e => `${e.short}: ${e.npc}`).join(' · ');
-    return {
-      available: allEntries.length > 0,
-      zone: anyAhNear ? 'ah_near' : 'district',
-      npc: summaryNpc,
-      cityLabel: allEntries.map(e => e.short).join(' / '),
-      allEntries
-    };
+    return { available: allEntries.length > 0, zone: anyAhNear ? 'ah_near' : 'district', npc: allEntries.map(e => `${e.short}: ${e.npc}`).join(' · '), cityLabel: allEntries.map(e => e.short).join(' / '), allEntries };
   }
-
   const hit = cities[cityKey];
-  if (!hit) {
-    return { available: false, zone: 'district', npc: '', cityLabel: '', allEntries };
-  }
-  return {
-    available: true,
-    zone: normalizeZone(hit.zone),
-    npc: hit.npc || '',
-    cityLabel: VENDOR_CITIES[cityKey]?.label || cityKey.toUpperCase(),
-    allEntries
-  };
+  if (!hit) return { available: false, zone: 'district', npc: '', cityLabel: '', allEntries };
+  return { available: true, zone: normalizeZone(hit.zone), npc: hit.npc || '', cityLabel: VENDOR_CITIES[cityKey]?.label || cityKey.toUpperCase(), allEntries };
 }
 
 function computeVendorMetrics(item) {
@@ -413,22 +373,11 @@ function computeVendorMetrics(item) {
   const netProfit = Math.round(sellEst * (1 - AH_CUT) - effCost - estDep);
   const netRoi = effCost > 0 ? Math.round((netProfit / effCost) * 1000) / 10 : 0;
   const dailyQty = item.est_daily_qty || item.rec_qty || 1;
-  const dailyProfit = netProfit * dailyQty;
   return {
-    ...item,
-    mode: 'vendor',
-    honored,
-    city_available: cityInfo.available,
-    active_zone: cityInfo.zone,
-    active_npc: cityInfo.npc,
-    active_city_label: cityInfo.cityLabel,
-    all_city_entries: cityInfo.allEntries,
-    eff_cost: effCost,
-    buy_now: effCost,
-    net_profit: netProfit,
-    net_roi_pct: netRoi,
-    eff_qty: dailyQty,
-    est_daily_profit: dailyProfit
+    ...item, mode: 'vendor', honored, city_available: cityInfo.available,
+    active_zone: cityInfo.zone, active_npc: cityInfo.npc, active_city_label: cityInfo.cityLabel,
+    all_city_entries: cityInfo.allEntries, eff_cost: effCost, buy_now: effCost,
+    net_profit: netProfit, net_roi_pct: netRoi, eff_qty: dailyQty, est_daily_profit: netProfit * dailyQty
   };
 }
 
@@ -439,16 +388,16 @@ function loadSavedConfig() {
     const p = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (p && p.weights) {
       CONFIG = {
-        presetId: p.presetId || 'custom',
+        presetId: p.presetId || 'balanced',
         weights: {
-          roi: Number(p.weights.roi ?? 25), flip: Number(p.weights.flip ?? 25),
-          discount: Number(p.weights.discount ?? 20), volume: Number(p.weights.volume ?? 15),
+          roi: Number(p.weights.roi ?? 25), flip: Number(p.weights.flip ?? 20),
+          discount: Number(p.weights.discount ?? 25), volume: Number(p.weights.volume ?? 15),
           profit: Number(p.weights.profit ?? 15)
         },
-        halfGold: Number(p.halfGold ?? 3.0),
+        halfGold: Number(p.halfGold ?? 5.0),
         penaltyMult: Number(p.penaltyMult ?? 1.0),
         maxInvest: Number(p.maxInvest ?? 150),
-        chartDays: [3, 7, 14].includes(Number(p.chartDays)) ? Number(p.chartDays) : 14,
+        chartDays: [1, 3, 7, 14].includes(Number(p.chartDays)) ? Number(p.chartDays) : 14,
         vendorCity: VENDOR_CITIES[p.vendorCity] ? p.vendorCity : 'sw'
       };
     }
@@ -476,7 +425,7 @@ function syncSliders() {
   document.getElementById('lblPenaltyMult').textContent = `${Math.round(CONFIG.penaltyMult * 100)} %`;
   document.getElementById('lblMaxInvest').textContent = capTxt;
   document.getElementById('weightSummary').textContent =
-    `ROI ${fmtNum(nw.roi, 0)} · Flip ${fmtNum(nw.flip, 0)} · Rabatt ${fmtNum(nw.discount, 0)} · Vol. ${fmtNum(nw.volume, 0)} · Gewinn ${fmtNum(nw.profit, 0)} | Limit: ${capTxt}`;
+    `ROI ${fmtNum(nw.roi, 0)} · Rabatt ${fmtNum(nw.discount, 0)} · Flip ${fmtNum(nw.flip, 0)} · Vol. ${fmtNum(nw.volume, 0)} · Gewinn ${fmtNum(nw.profit, 0)} | Limit: ${capTxt}`;
 }
 
 function renderPresetBar() {
@@ -553,27 +502,29 @@ function setChartDays(days) {
 
 function switchTab(tab) {
   ACTIVE_TAB = tab;
-  document.getElementById('viewFlips').classList.toggle('hidden', tab !== 'flips');
   document.getElementById('viewCycles').classList.toggle('hidden', tab !== 'cycles');
+  document.getElementById('viewFlips').classList.toggle('hidden', tab !== 'flips');
   document.getElementById('viewVendor').classList.toggle('hidden', tab !== 'vendor');
   document.getElementById('viewMarket').classList.toggle('hidden', tab !== 'market');
-  document.getElementById('tabBtnFlips').classList.toggle('active', tab === 'flips');
   document.getElementById('tabBtnCycles').classList.toggle('active', tab === 'cycles');
+  document.getElementById('tabBtnFlips').classList.toggle('active', tab === 'flips');
   document.getElementById('tabBtnVendor').classList.toggle('active', tab === 'vendor');
   document.getElementById('tabBtnMarket').classList.toggle('active', tab === 'market');
-  if (tab === 'flips') render();
-  else if (tab === 'cycles') renderCycles();
+  if (tab === 'cycles') renderCycles();
+  else if (tab === 'flips') render();
   else if (tab === 'vendor') renderVendor();
 }
 
-function populateCategories(selId, items) {
+function populateCategories(selId, items, defaultVal = '') {
   const sel = document.getElementById(selId);
   if (!sel) return;
-  const prev = sel.value;
+  const prev = sel.dataset.init ? sel.value : defaultVal;
+  sel.dataset.init = '1';
   const classes = [...new Set(items.map(x => x.item_class).filter(Boolean))].sort();
-  sel.innerHTML = '<option value="">Alle Kategorien</option><option value="__CONSUMABLES_CRAFT__">Verbrauchsgüter & Handwerk</option>' +
+  sel.innerHTML = '<option value="__CONSUMABLES_CRAFT__">Verbrauchsgüter & Handwerk</option><option value="">Alle Kategorien</option>' +
     classes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
   if (prev === '' || prev === '__CONSUMABLES_CRAFT__' || classes.includes(prev)) sel.value = prev;
+  else sel.value = defaultVal;
 }
 
 async function loadData() {
@@ -581,9 +532,10 @@ async function loadData() {
     const res = await fetch('./flips_export.json?t=' + Date.now());
     if (!res.ok) throw new Error('HTTP ' + res.status);
     DATA = await res.json();
-    const dt = new Date((DATA.updated_utc || 0) * 1000).toLocaleString('de-DE');
+    const blizzTs = DATA.blizzard_utc || DATA.updated_utc || 0;
+    const blizzDt = new Date(blizzTs * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
     document.getElementById('metaLine').textContent =
-      `${DATA.market || 'WoW: Forever'} · Stand: ${dt} · ${Number(DATA.total_listings || 0).toLocaleString('de-DE')} Auktionen`;
+      `${DATA.market || 'WoW: Forever'} · Blizzard-Daten: ${blizzDt} Uhr (${fmtAgeMinutes(blizzTs)}) · ${Number(DATA.total_listings || 0).toLocaleString('de-DE')} Auktionen`;
     const tracked = DATA.total_items_tracked ? ` · ${Number(DATA.total_items_tracked).toLocaleString('de-DE')} Items` : '';
     document.getElementById('kHistory').textContent = `${DATA.snapshots || 0} Scans (${DATA.hours_span || 0}h)${tracked}`;
     if (DATA.total_items_tracked) {
@@ -600,133 +552,28 @@ async function loadData() {
       banner.style.display = 'none';
     }
 
-    populateCategories('fClass', DATA.flips || []);
-    populateCategories('cClass', DATA.cyclic_flips || []);
-    document.getElementById('tabCountCycles').textContent = (DATA.cyclic_flips || []).length;
+    populateCategories('cClass', DATA.cyclic_flips || [], '__CONSUMABLES_CRAFT__');
+    populateCategories('fClass', DATA.flips || [], '');
+
     const profVendor = (DATA.vendor_flips || []).map(computeVendorMetrics).filter(x => x.city_available && x.net_profit > 0).length;
     document.getElementById('tabCountVendor').textContent = profVendor;
+    document.getElementById('tabCountFlips').textContent = getFiltered().length;
 
-    render();
     if (ACTIVE_TAB === 'cycles') renderCycles();
+    else if (ACTIVE_TAB === 'flips') render();
     else if (ACTIVE_TAB === 'vendor') renderVendor();
+    else renderCycles();
   } catch (err) {
     document.getElementById('metaLine').textContent = `flips_export.json konnte nicht geladen werden (${err.message}).`;
   }
 }
 
-/* === TAB 1: LIVE-SIGNALE (ORDERBUCH-VWAP) === */
-function getFiltered() {
-  if (!DATA || !DATA.flips) return [];
-  const q = document.getElementById('fSearch').value.trim().toLowerCase();
-  const cat = document.getElementById('fClass').value;
-  const minScore = Number(document.getElementById('fScore').value) || 0;
-  const minProfitRaw = document.getElementById('fMinProfit').value;
-  const minProfitC = minProfitRaw !== '' ? Number(minProfitRaw) * 10000 : 0;
-  const minFlip = Number(document.getElementById('fFlip').value) || 0;
-  const maxGoldRaw = document.getElementById('fMaxGold').value;
-  const maxUnitC = maxGoldRaw !== '' ? Number(maxGoldRaw) * 10000 : Infinity;
-  const hideBait = document.getElementById('fHideBait').checked;
-  const safeOnly = document.getElementById('fSafeOnly').checked;
-  const sortKey = document.getElementById('fSort').value;
-
-  return DATA.flips.map(x => {
-    const baseItem = { ...x, mode: 'live' };
-    const sim = simulateLiveOrderBook(baseItem);
-    const calc = computeItemScore(baseItem, sim);
-    return {
-      ...baseItem,
-      buy_now: sim.avgBuy,
-      max_buy: sim.maxBuy,
-      net_profit: sim.netProfit,
-      net_roi_pct: sim.netRoi,
-      bottom_qty: sim.totalAvail,
-      eff_qty: sim.bought,
-      live_score: calc.score,
-      _book: sim,
-      _calc: calc
-    };
-  }).filter(x => {
-    if (!x._book.canAfford || x.eff_qty <= 0 || x.net_profit <= 0) return false;
-    if (q && !x.name.toLowerCase().includes(q) && !String(x.item_id).includes(q)) return false;
-    if (cat === '__CONSUMABLES_CRAFT__' ? !isConsumableOrCraft(x.item_class) : (cat && x.item_class !== cat)) return false;
-    if (x.live_score < minScore || x.net_profit < minProfitC || x.flip_rate_pct < minFlip) return false;
-    if (x.buy_now > maxUnitC) return false;
-    if (hideBait && (x.flags || []).includes('BAIT')) return false;
-    if (safeOnly && (x.flags || []).length > 0) return false;
-    return true;
-  }).sort((a, b) => {
-    if (sortKey === 'score') return b.live_score - a.live_score;
-    if (sortKey === 'total_profit') return (b.net_profit * b.eff_qty) - (a.net_profit * a.eff_qty);
-    return (b[sortKey] || 0) - (a[sortKey] || 0);
-  });
-}
-
-function render() {
-  const list = getFiltered();
-  document.getElementById('tabCountFlips').textContent = list.length;
-
-  if (ACTIVE_TAB === 'flips') {
-    document.getElementById('kCountLbl').textContent = 'Aktive Flip-Treffer';
-    document.getElementById('kTopLbl').textContent = 'Bester Score (aktiv)';
-    document.getElementById('kAvgLbl').textContent = 'Ø Netto-ROI (VWAP)';
-    document.getElementById('kCount').textContent = list.length;
-    document.getElementById('kTopScore').textContent = list.length ? list[0].live_score.toFixed(1) : '-';
-    const avgRoi = list.length ? list.reduce((s, x) => s + x.net_roi_pct, 0) / list.length : 0;
-    document.getElementById('kAvgRoi').textContent = list.length ? `${avgRoi.toFixed(1)} %` : '-';
-  }
-
-  const tbody = document.getElementById('tbody');
-  if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px">Keine Items passen zu den aktuellen Filtern.</td></tr>';
-    return;
-  }
-  if (!SELECTED_ID || !list.some(x => x.item_id === SELECTED_ID)) SELECTED_ID = list[0].item_id;
-
-  tbody.innerHTML = list.map(x => {
-    const flagsHtml = (x.flags || []).map(f => `<span class="flag">${esc(f)}</span>`).join('');
-    const tot = x.net_profit * x.eff_qty;
-    const maxHint = x.max_buy && x.max_buy > x.buy_now
-      ? `bis ${fmtGoldPlain(x.max_buy)}`
-      : `${x.bottom_qty || x.eff_qty} Stk im Buch`;
-    return `
-      <tr class="${x.item_id === SELECTED_ID ? 'active' : ''}" onclick="selectItem(${x.item_id})">
-        <td class="col-score">
-          <button type="button" class="badge ${scoreClass(x.live_score)}" onclick="openScoreModalById(${x.item_id}, event)">
-            ${x.live_score.toFixed(0)} <span class="badge-info">?</span>
-          </button>
-        </td>
-        <td class="col-item">
-          <div class="item-cell">${iconHtml(x, false)}<div class="item-name-wrap">
-            <div class="item-name-line"><span class="q-${esc(x.quality)}">${esc(x.name)}</span>${flagsHtml}</div>
-            ${x.item_class ? `<span class="item-cat">${esc(x.item_class)}</span>` : ''}
-          </div></div>
-        </td>
-        <td class="num col-metric" data-label="Ø-EK (bis Max)">
-          ${fmtGoldHtml(x.buy_now)}<span class="subval">${maxHint}</span>
-        </td>
-        <td class="num col-metric" data-label="Ziel-VK">${fmtGoldHtml(x.target_sell)}</td>
-        <td class="num col-metric" data-label="Netto / Stk" style="color:var(--green)">
-          ${fmtGoldHtml(x.net_profit)}<span class="subval">×${x.eff_qty}: +${fmtGoldPlain(tot)}</span>
-        </td>
-        <td class="num col-metric-sm" data-label="ROI">${x.net_roi_pct.toFixed(1)}%</td>
-        <td class="num col-metric-sm" data-label="Flip / Tag">${x.flip_rate_pct.toFixed(0)}%<span class="subval">~${x.daily_sold_est}/Tag</span></td>
-        <td class="win-cell col-metric-sm" data-label="Kauf / VK">
-          <span class="win-k">K: ${esc(x.best_buy_window)}</span><br /><span class="win-v">V: ${esc(x.best_sell_window)}</span>
-        </td>
-      </tr>`;
-  }).join('');
-
-  if (ACTIVE_TAB === 'flips') renderDetail(list.find(x => x.item_id === SELECTED_ID));
-}
-
-function selectItem(id) { SELECTED_ID = id; render(); }
-
-/* === TAB 2: PROGNOSTISCHE ZYKLUS-WATCHLIST === */
+/* === TAB 1: PROGNOSTISCHE ZYKLUS-WATCHLIST === */
 function cycleStatusInfo(x) {
   const d = Number(x.dist_pct ?? 999);
-  if (d <= 5.0) return { cls: 'st-now', label: 'JETZT!' };
-  if (d <= 15.0) return { cls: 'st-near', label: `Nah (+${Math.round(d)}%)` };
-  return { cls: 'st-wait', label: `+${Math.round(d)}%` };
+  if (d <= 5.0) return { cls: 'st-now', label: 'JETZT!', tier: 0 };
+  if (d <= 15.0) return { cls: 'st-near', label: `Nah (+${Math.round(d)}%)`, tier: 1 };
+  return { cls: 'st-wait', label: `+${Math.round(d)}%`, tier: 2 };
 }
 
 function getFilteredCycles() {
@@ -753,6 +600,12 @@ function getFilteredCycles() {
     if (safeOnly && (x.flags || []).length > 0) return false;
     return true;
   }).sort((a, b) => {
+    if (sortKey === 'ready_score') {
+      const ta = cycleStatusInfo(a).tier;
+      const tb = cycleStatusInfo(b).tier;
+      if (ta !== tb) return ta - tb;
+      return b.live_score - a.live_score;
+    }
     if (sortKey === 'dist_asc') return a.dist_pct - b.dist_pct;
     if (sortKey === 'total_profit') return b.pack_profit - a.pack_profit;
     if (sortKey === 'cycles_eff') return (b.cycles_eff || 0) - (a.cycles_eff || 0);
@@ -787,7 +640,7 @@ function renderCycles() {
   }
 
   document.getElementById('cyclesListInfo').textContent =
-    `${list.length} Zyklus-Items (${readyNow} real kaufbar in Zielzone ≤ +5 %). Zeile anklicken für Orderbuch & Chart.`;
+    `${list.length} Zyklus-Items (${readyNow} sofort in der Kaufzone ≤ +5 %). Zeile anklicken für Orderbuch & 2h/8h/24h-Kaution.`;
 
   if (!SELECTED_CYCLE_ID || !list.some(x => x.item_id === SELECTED_CYCLE_ID)) SELECTED_CYCLE_ID = list[0].item_id;
 
@@ -831,7 +684,107 @@ function renderCycles() {
 
 function selectCycleItem(id) { SELECTED_CYCLE_ID = id; renderCycles(); }
 
-/* === TAB 3: NPC-HANDEL (VENDOR-TO-AH MIT STADT-UMSCHALTER) === */
+/* === TAB 2: KRASSE DEALS (STRENG VERSCHÄRFTE LIVE-SIGNALE) === */
+function getFiltered() {
+  if (!DATA || !DATA.flips) return [];
+  const q = document.getElementById('fSearch').value.trim().toLowerCase();
+  const cat = document.getElementById('fClass').value;
+  const minScore = Number(document.getElementById('fScore').value) || 0;
+  const minProfitRaw = document.getElementById('fMinProfit').value;
+  const minProfitC = minProfitRaw !== '' ? Number(minProfitRaw) * 10000 : 0;
+  const minFlip = Number(document.getElementById('fFlip').value) || 0;
+  const maxGoldRaw = document.getElementById('fMaxGold').value;
+  const maxUnitC = maxGoldRaw !== '' ? Number(maxGoldRaw) * 10000 : Infinity;
+  const hideBait = document.getElementById('fHideBait').checked;
+  const safeOnly = document.getElementById('fSafeOnly').checked;
+  const sortKey = document.getElementById('fSort').value;
+
+  return DATA.flips.map(x => {
+    const baseItem = { ...x, mode: 'live' };
+    const sim = simulateLiveOrderBook(baseItem);
+    const calc = computeItemScore(baseItem, sim);
+    return {
+      ...baseItem, buy_now: sim.avgBuy, max_buy: sim.maxBuy, net_profit: sim.netProfit,
+      net_roi_pct: sim.netRoi, bottom_qty: sim.totalAvail, eff_qty: sim.bought,
+      live_score: calc.score, _book: sim, _calc: calc
+    };
+  }).filter(x => {
+    if (!x._book.canAfford || x.eff_qty <= 0 || x.net_profit <= 0) return false;
+    if (q && !x.name.toLowerCase().includes(q) && !String(x.item_id).includes(q)) return false;
+    if (cat === '__CONSUMABLES_CRAFT__' ? !isConsumableOrCraft(x.item_class) : (cat && x.item_class !== cat)) return false;
+    if (x.live_score < minScore || x.net_profit < minProfitC || x.flip_rate_pct < minFlip) return false;
+    if (x.buy_now > maxUnitC) return false;
+    if (hideBait && (x.flags || []).includes('BAIT')) return false;
+    if (safeOnly && (x.flags || []).length > 0) return false;
+    return true;
+  }).sort((a, b) => {
+    if (sortKey === 'score') return b.live_score - a.live_score;
+    if (sortKey === 'total_profit') return (b.net_profit * b.eff_qty) - (a.net_profit * a.eff_qty);
+    return (b[sortKey] || 0) - (a[sortKey] || 0);
+  });
+}
+
+function render() {
+  const list = getFiltered();
+  document.getElementById('tabCountFlips').textContent = list.length;
+
+  if (ACTIVE_TAB === 'flips') {
+    document.getElementById('kCountLbl').textContent = 'Krasse Deals (aktiv)';
+    document.getElementById('kTopLbl').textContent = 'Bester Deal-Score';
+    document.getElementById('kAvgLbl').textContent = 'Ø Netto-ROI (VWAP)';
+    document.getElementById('kCount').textContent = list.length;
+    document.getElementById('kTopScore').textContent = list.length ? list[0].live_score.toFixed(1) : '-';
+    const avgRoi = list.length ? list.reduce((s, x) => s + x.net_roi_pct, 0) / list.length : 0;
+    document.getElementById('kAvgRoi').textContent = list.length ? `${avgRoi.toFixed(1)} %` : '-';
+  }
+
+  const tbody = document.getElementById('tbody');
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px">Aktuell keine Extrem-Deals (≥ 20 % ROI & ≥ 20 % Rabatt). Schau in die Zyklus-Watchlist!</td></tr>';
+    return;
+  }
+  if (!SELECTED_ID || !list.some(x => x.item_id === SELECTED_ID)) SELECTED_ID = list[0].item_id;
+
+  tbody.innerHTML = list.map(x => {
+    const flagsHtml = (x.flags || []).map(f => `<span class="flag">${esc(f)}</span>`).join('');
+    const tot = x.net_profit * x.eff_qty;
+    const maxHint = x.max_buy && x.max_buy > x.buy_now
+      ? `bis ${fmtGoldPlain(x.max_buy)}`
+      : `${x.bottom_qty || x.eff_qty} Stk im Buch`;
+    return `
+      <tr class="${x.item_id === SELECTED_ID ? 'active' : ''}" onclick="selectItem(${x.item_id})">
+        <td class="col-score">
+          <button type="button" class="badge ${scoreClass(x.live_score)}" onclick="openScoreModalById(${x.item_id}, event)">
+            ${x.live_score.toFixed(0)} <span class="badge-info">?</span>
+          </button>
+        </td>
+        <td class="col-item">
+          <div class="item-cell">${iconHtml(x, false)}<div class="item-name-wrap">
+            <div class="item-name-line"><span class="q-${esc(x.quality)}">${esc(x.name)}</span>${flagsHtml}</div>
+            ${x.item_class ? `<span class="item-cat">${esc(x.item_class)}</span>` : ''}
+          </div></div>
+        </td>
+        <td class="num col-metric" data-label="Ø-EK (bis Max)">
+          ${fmtGoldHtml(x.buy_now)}<span class="subval">${maxHint}</span>
+        </td>
+        <td class="num col-metric" data-label="Ziel-VK">${fmtGoldHtml(x.target_sell)}</td>
+        <td class="num col-metric" data-label="Netto / Stk" style="color:var(--green)">
+          ${fmtGoldHtml(x.net_profit)}<span class="subval">×${x.eff_qty}: +${fmtGoldPlain(tot)}</span>
+        </td>
+        <td class="num col-metric-sm" data-label="ROI">${x.net_roi_pct.toFixed(1)}%</td>
+        <td class="num col-metric-sm" data-label="Flip / Tag">${x.flip_rate_pct.toFixed(0)}%<span class="subval">~${x.daily_sold_est}/Tag</span></td>
+        <td class="win-cell col-metric-sm" data-label="Kauf / VK">
+          <span class="win-k">K: ${esc(x.best_buy_window)}</span><br /><span class="win-v">V: ${esc(x.best_sell_window)}</span>
+        </td>
+      </tr>`;
+  }).join('');
+
+  if (ACTIVE_TAB === 'flips') renderDetail(list.find(x => x.item_id === SELECTED_ID));
+}
+
+function selectItem(id) { SELECTED_ID = id; render(); }
+
+/* === TAB 3: NPC-HANDEL === */
 function getFilteredVendor() {
   const raw = DATA && Array.isArray(DATA.vendor_flips) ? DATA.vendor_flips : [];
   const q = document.getElementById('vSearch').value.trim().toLowerCase();
@@ -873,7 +826,7 @@ function renderVendor() {
 
   const tbody = document.getElementById('vendorTbody');
   if (!DATA || !Array.isArray(DATA.vendor_flips)) {
-    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px">NPC-Daten noch nicht in flips_export.json vorhanden — bitte Workflow einmal ausführen.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:24px">NPC-Daten noch nicht vorhanden — bitte Workflow einmal ausführen.</td></tr>';
     return;
   }
   if (!list.length) {
@@ -967,18 +920,19 @@ async function initFullMarketDb() {
     const snaps = snapRes.length ? snapRes[0].values : [];
     if (!snaps.length) throw new Error('Keine Snapshots in der Datenbank.');
 
-    const snapMap = new Map(), v2Ids = new Set(), v1Snaps = [], v1Ids = new Set();
-    let v2Hours = 0;
+    const snapMap = new Map(), v3Ids = new Set(), v2Ids = new Set(), v1Snaps = [], v1Ids = new Set();
+    let v3Hours = 0, v2Hours = 0;
     for (const s of snaps) {
       snapMap.set(s[0], { id: s[0], ts: s[1], wd: s[2], hr: s[3], ver: s[4], gapOk: s[5], dSec: s[6] });
-      if (s[4] >= 2 && s[5] === 1 && s[6] > 0) { v2Ids.add(s[0]); v2Hours += s[6] / 3600; }
+      if (s[4] >= 3 && s[5] === 1 && s[6] > 0) { v3Ids.add(s[0]); v3Hours += s[6] / 3600; }
+      else if (s[4] === 2 && s[5] === 1 && s[6] > 0) { v2Ids.add(s[0]); v2Hours += s[6] / 3600; }
       else if (s[4] < 2) { v1Snaps.push(s); v1Ids.add(s[0]); }
     }
     const latest = snaps[snaps.length - 1];
     const hoursSpan = snaps.length > 1 ? Math.max(1, (latest[1] - snaps[0][1]) / 3600) : 0;
     const v1Hours = v1Snaps.length >= 2 ? Math.max(1, (v1Snaps[v1Snaps.length - 1][1] - v1Snaps[0][1]) / 3600) : 0;
     const snapsIn48 = snaps.filter(s => s[1] >= latest[1] - 48 * 3600).length;
-    MARKET_CTX = { latestId: latest[0], latestTs: latest[1], hoursSpan, snapMap, v2Ids, v2Hours, v1Ids, v1Hours, snapsIn48 };
+    MARKET_CTX = { latestId: latest[0], latestTs: latest[1], hoursSpan, snapMap, v3Ids, v3Hours, v2Ids, v2Hours, v1Ids, v1Hours, snapsIn48 };
 
     const flipIds = new Set((DATA?.flips || []).map(x => x.item_id));
     const cycleIds = new Set((DATA?.cyclic_flips || []).map(x => x.item_id));
@@ -1000,7 +954,7 @@ async function initFullMarketDb() {
     document.getElementById('marketMetaPill').textContent =
       `${MARKET_ITEMS.length.toLocaleString('de-DE')} Items (${namedCount.toLocaleString('de-DE')} benannt)`;
     document.getElementById('tabCountMarket').textContent = MARKET_ITEMS.length.toLocaleString('de-DE');
-    populateCategories('mClass', MARKET_ITEMS);
+    populateCategories('mClass', MARKET_ITEMS, '');
     document.getElementById('marketInitCard').classList.add('hidden');
     document.getElementById('marketReadyWrap').classList.remove('hidden');
     renderMarketTable();
@@ -1040,10 +994,10 @@ function renderMarketTable() {
   }
 
   tb.innerHTML = shown.map(x => {
-    const tag = x.is_flip
-      ? '<span class="flag flag-tip" style="margin:0">FLIP</span>'
-      : x.is_cycle
+    const tag = x.is_cycle
       ? '<span class="status-pill st-near">ZYKLUS</span>'
+      : x.is_flip
+      ? '<span class="flag flag-tip" style="margin:0">DEAL</span>'
       : x.is_vendor
       ? '<span class="status-pill st-ah">NPC</span>'
       : `<span class="sub">#${x.item_id}</span>`;
@@ -1076,6 +1030,12 @@ function selectMarketItem(itemId) {
 }
 
 function analyzeMarketItemFromDb(itemId) {
+  const inCycles = (DATA?.cyclic_flips || []).find(x => x.item_id === itemId);
+  if (inCycles) {
+    const item = { ...inCycles, mode: 'cycle' };
+    const calc = computeCycleScore(item);
+    return { ...item, live_score: calc.score, eff_qty: calc.effQty, _calc: calc, reject_reasons: [] };
+  }
   const inFlips = (DATA?.flips || []).find(x => x.item_id === itemId);
   if (inFlips) {
     const baseItem = { ...inFlips, mode: 'live' };
@@ -1086,12 +1046,6 @@ function analyzeMarketItemFromDb(itemId) {
       net_roi_pct: sim.netRoi, bottom_qty: sim.totalAvail, eff_qty: sim.bought,
       live_score: calc.score, _book: sim, _calc: calc, reject_reasons: []
     };
-  }
-  const inCycles = (DATA?.cyclic_flips || []).find(x => x.item_id === itemId);
-  if (inCycles) {
-    const item = { ...inCycles, mode: 'cycle' };
-    const calc = computeCycleScore(item);
-    return { ...item, live_score: calc.score, eff_qty: calc.effQty, _calc: calc, reject_reasons: [] };
   }
   if (!MARKET_DB || !MARKET_CTX) return null;
   const metaItem = MARKET_ITEMS.find(x => x.item_id === itemId);
@@ -1114,10 +1068,10 @@ function analyzeMarketItemFromDb(itemId) {
 
   const cur = h[h.length - 1];
   const latestTs = MARKET_CTX.latestTs;
-  const c48 = latestTs - 48 * 3600, c72 = latestTs - 72 * 3600;
+  const c72 = latestTs - 72 * 3600;
   const flags = [], reasons = [];
 
-  if (cur.qty < 4) reasons.push(`Nur ${cur.qty} Stück im AH (Mindestbestand für Empfehlungen: 4).`);
+  if (cur.qty < 4) reasons.push(`Nur ${cur.qty} Stück im AH (Mindestbestand: 4).`);
   const isBait = cur.min < cur.p10 * 0.65 && cur.cnt >= 4;
   if (isBait) flags.push('BAIT');
   const buy = isBait ? cur.p10 : cur.min;
@@ -1126,38 +1080,24 @@ function analyzeMarketItemFromDb(itemId) {
   const avgCnt = h.reduce((s, x) => s + x.cnt, 0) / h.length;
   const refLabel = avgCnt >= 10 ? 'P10' : 'P25';
   let fv = Math.round(median(h.map(x => calcRef(x.p10, x.p25, x.cnt))));
-  const sortedMins = h.map(x => x.min).sort((a, b) => a - b);
-  const p30Min = pctSorted(sortedMins, 0.30);
-  const entryPct = Math.round((sortedMins.filter(v => v < buy).length / Math.max(1, sortedMins.length)) * 1000) / 10;
-  if (h.length >= 12 && buy > p30Min) {
-    reasons.push(`Aktueller Preis liegt über dem günstigsten 30 %-Einstiegsband (Grenze: ${fmtGoldPlain(p30Min)}, aktuell Perzentil ${fmtNum(entryPct, 0)} %).`);
-  }
 
-  let sv2 = 0, sv1 = 0;
+  let sv3 = 0, sv2 = 0, sv1 = 0;
   for (const x of h) {
-    if (MARKET_CTX.v2Ids.has(x.sid)) sv2 += x.sold;
+    if (MARKET_CTX.v3Ids.has(x.sid)) sv3 += x.sold;
+    else if (MARKET_CTX.v2Ids.has(x.sid)) sv2 += x.sold;
     else if (MARKET_CTX.v1Ids.has(x.sid)) sv1 += x.sold;
   }
-  const dv2 = MARKET_CTX.v2Hours >= 0.5 ? (sv2 / MARKET_CTX.v2Hours) * 24 : null;
-  const dv1 = MARKET_CTX.v1Hours >= 1.0 ? (sv1 / MARKET_CTX.v1Hours) * 24 * 0.35 : null;
+  const d3 = MARKET_CTX.v3Hours >= 0.5 ? (sv3 / MARKET_CTX.v3Hours) * 24 : null;
+  const d2 = MARKET_CTX.v2Hours >= 0.5 ? (sv2 / MARKET_CTX.v2Hours) * 24 * 0.40 : null;
+  const d1 = MARKET_CTX.v1Hours >= 1.0 ? (sv1 / MARKET_CTX.v1Hours) * 24 * 0.20 : null;
+  const fb = d2 !== null ? d2 : d1;
   let dailySold = 0;
-  if (dv2 !== null && (MARKET_CTX.v2Hours >= 6 || dv1 === null)) dailySold = dv2;
-  else if (dv2 !== null && dv1 !== null) { const w = Math.min(1, MARKET_CTX.v2Hours / 6); dailySold = w * dv2 + (1 - w) * dv1; }
-  else if (dv1 !== null) dailySold = dv1;
+  if (d3 !== null && (MARKET_CTX.v3Hours >= 12 || fb === null)) dailySold = d3;
+  else if (d3 !== null && fb !== null) { const w = Math.min(1, MARKET_CTX.v3Hours / 12); dailySold = w * d3 + (1 - w) * fb; }
+  else dailySold = fb || 0;
 
   const avgQty = Math.max(1, h.reduce((s, x) => s + x.qty, 0) / h.length);
   const turn = Math.min(1, dailySold / avgQty);
-  if (cur.qty > avgQty * 2 && cur.qty >= 20) flags.push('SELL_WALL');
-  if (dailySold < 5) flags.push('LOW_LIQ');
-  if (dailySold < 1.5) reasons.push(`Geringer geschätzter Tagesabsatz (~${fmtNum(dailySold, 1)}/Tag; Minimum: 1,5/Tag).`);
-
-  const r48 = h.filter(x => x.snap.ts >= c48).map(x => calcRef(x.p10, x.p25, x.cnt));
-  const rold = h.filter(x => x.snap.ts < c48).map(x => calcRef(x.p10, x.p25, x.cnt));
-  const m48 = r48.length ? Math.round(median(r48)) : fv;
-  if (MARKET_CTX.hoursSpan >= 48 && MARKET_CTX.snapsIn48 >= 20 && r48.length >= 8 && rold.length >= 8) {
-    const mold = median(rold);
-    if (mold > 0 && m48 < mold * 0.85) { flags.push('DOWNTREND'); fv = Math.min(fv, m48); }
-  }
 
   const slotPrices = {}, heatmap = {};
   for (const x of h) {
@@ -1180,39 +1120,26 @@ function analyzeMarketItemFromDb(itemId) {
   const h72 = h.filter(x => x.snap.ts >= c72);
   const s72 = h72.map(x => calcRef(x.p10, x.p25, x.cnt)).sort((a, b) => a - b);
   if (s72.length >= 4) targetSell = Math.min(targetSell, pctSorted(s72, 0.85));
-  if (flags.includes('DOWNTREND')) targetSell = Math.min(targetSell, Math.round(m48 * 1.02));
-  if (MARKET_CTX.hoursSpan >= 24 && h72.length >= 6 && targetSell > 0) {
-    const blocks = new Set(); let t48 = false;
-    for (const x of h72) {
-      if (calcRef(x.p10, x.p25, x.cnt) >= targetSell * 0.95) {
-        const d = new Date(x.snap.ts * 1000);
-        blocks.add(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}_${Math.floor(x.snap.hr / 4) * 4}`);
-        if (x.snap.ts >= c48) t48 = true;
-      }
-    }
-    if (blocks.size < 2 || (MARKET_CTX.hoursSpan >= 48 && !t48)) {
-      flags.push('NO_REBOUND');
-      targetSell = Math.min(targetSell, pctSorted(s72, 0.65));
-    }
-  }
 
-  const relists = Math.min(5, Math.max(0.25, (1 / Math.max(turn, 0.05)) - 1));
-  const estDep = Math.round((metaItem.sell_price || 0) * 0.30 * relists);
-  const netProfit = Math.round(targetSell * (1 - AH_CUT) - buy - estDep);
+  const vp = metaItem.sell_price || 0;
+  const d2h = Math.round(vp * 0.05), d8h = Math.round(vp * 0.20), d24h = Math.round(vp * 0.60);
+  const gross = Math.round(targetSell * (1 - AH_CUT) - buy);
+  const recDur = (gross > 0 && d8h > gross * 0.20) ? '2h' : '8h';
+  const estDep = Math.round((recDur === '2h' ? d2h : d8h) * Math.min(4, Math.max(0.35, (1 / Math.max(turn, 0.08)) - 1)));
+  const netProfit = gross - estDep;
   const netRoi = buy > 0 ? (netProfit / buy) * 100 : 0;
-  if (netProfit > 0 && estDep > netProfit * 0.25) flags.push('HIGH_DEPOSIT');
-  if (targetSell <= buy || netProfit <= 0) reasons.push('Aktuell kein positiver Netto-Gewinn nach 5 % AH-Gebühr und Relist-Deposit.');
-  else if (netRoi < 8) reasons.push(`Netto-ROI liegt mit ${fmtNum(netRoi, 1)} % unter dem Minimum von 8 %.`);
-  if (!reasons.length) reasons.push('Im Orderbuch lagen zu wenige günstige Stücke oder das Item lag außerhalb des Top-Pools.');
+
+  if (netProfit <= 0) reasons.push('Aktuell kein positiver Netto-Gewinn nach 5 % AH-Gebühr und Kautions-Risiko.');
+  else reasons.push('Erfüllt aktuell nicht die strengen Kriterien für Zyklus-Watchlist oder Krasse Deals.');
 
   const baseQty = Math.max(1, Math.floor(Math.min(cur.qty * 0.25, Math.max(1, dailySold * 0.35))));
   const obj = {
     mode: 'live', item_id: itemId, name: metaItem.name, quality: metaItem.quality, item_class: metaItem.item_class,
     icon_url: metaItem.icon_url, ref_label: refLabel, buy_now: buy, max_buy: buy, cur_min: cur.min,
-    fair_value: fv, target_sell: targetSell, est_deposit: estDep, net_profit: netProfit,
-    net_roi_pct: Math.round(netRoi * 10) / 10, daily_sold_est: Math.round(dailySold * 10) / 10,
-    flip_rate_pct: Math.round(turn * 1000) / 10, cur_qty: cur.qty, bottom_qty: cur.bq,
-    base_rec_qty: baseQty, rec_qty: baseQty, book: liveBook, entry_pct: entryPct, hist_min_p30: p30Min,
+    fair_value: fv, target_sell: targetSell, vendor_sell_price: vp, dep_2h: d2h, dep_8h: d8h, dep_24h: d24h,
+    rec_duration: recDur, est_deposit: estDep, net_profit: netProfit, net_roi_pct: Math.round(netRoi * 10) / 10,
+    daily_sold_est: Math.round(dailySold * 10) / 10, flip_rate_pct: Math.round(turn * 1000) / 10,
+    cur_qty: cur.qty, bottom_qty: cur.bq, base_rec_qty: baseQty, rec_qty: baseQty, book: liveBook,
     best_buy_window: fmtWin(bestBuyK), best_sell_window: fmtWin(bestSellK),
     flags, history: h.map(x => [x.snap.ts, x.min, calcRef(x.p10, x.p25, x.cnt), x.med, x.qty]),
     heatmap, reject_reasons: reasons
@@ -1238,9 +1165,7 @@ function openCycleScoreModalById(itemId, ev) {
   openScoreModalObj(item);
 }
 
-function openScoreModalCurrent() {
-  if (CURRENT_DETAIL_ITEM) openScoreModalObj(CURRENT_DETAIL_ITEM);
-}
+function openScoreModalCurrent() { if (CURRENT_DETAIL_ITEM) openScoreModalObj(CURRENT_DETAIL_ITEM); }
 
 function openScoreModalObj(item) {
   const ahFee = Math.round((item.target_sell || 0) * AH_CUT);
@@ -1262,7 +1187,7 @@ function openScoreModalObj(item) {
         <div class="m-sum-row"><span>Abzgl. 5 % AH-Gebühr:</span><span style="color:var(--red)">-${fmtGoldHtml(ahFee)}</span></div>
         <div class="m-sum-row"><span>Auszahlung nach Gebühr:</span><span>${fmtGoldHtml(afterFee)}</span></div>
         <div class="m-sum-row"><span>Abzgl. NPC-Einkaufspreis:</span><span style="color:var(--red)">-${fmtGoldHtml(v.eff_cost)}</span></div>
-        <div class="m-sum-row"><span>Abzgl. gesch. Relist-Deposit:</span><span style="color:var(--red)">-${fmtGoldHtml(v.est_deposit)}</span></div>
+        <div class="m-sum-row"><span>Abzgl. gesch. Kautions-Risiko (${esc(v.rec_duration || '8h')}):</span><span style="color:var(--red)">-${fmtGoldHtml(v.est_deposit)}</span></div>
         <div class="m-sum-row m-sum-total"><span>Netto-Gewinn / Stk (${fmtNum(v.net_roi_pct, 0)} % ROI):</span><span style="color:${v.net_profit > 0 ? 'var(--green)' : 'var(--red)'}">${fmtGoldHtml(v.net_profit)}</span></div>
       </div>
       <div class="m-summary">
@@ -1280,7 +1205,7 @@ function openScoreModalObj(item) {
   const netProfit = isCycle ? item.net_profit : (calc.netProfit ?? item.net_profit);
   const capTxt = CONFIG.maxInvest >= 525 ? 'Unbegrenzt' : `${CONFIG.maxInvest}g`;
   const stratName = isCycle
-    ? 'Zyklus-Watchlist (Variante B · Volumen-P10)'
+    ? 'Zyklus-Watchlist (7T-Zeitverfall · TSM · Saddlebag)'
     : (PRESETS[CONFIG.presetId] ? PRESETS[CONFIG.presetId].label : 'Benutzerdefiniert');
 
   document.getElementById('scoreModalTitle').innerHTML =
@@ -1308,8 +1233,8 @@ function openScoreModalObj(item) {
       <span>Modus: <strong style="color:var(--gold)">${esc(stratName)}</strong></span>
       <span>Positionslimit: <strong>${capTxt}</strong></span>
     </div>
-    <div class="m-note"><strong>Berechnungsprinzip:</strong> Jeder Faktor nutzt <code>Gewicht × x / (x + Halbwert)</code>. Beim Halbwert gibt es exakt 50 % der Punkte.</div>
-    <div class="sec-title">1. Positive Faktoren (max. ${calc.isCollecting ? '65' : '100'} Pkt)</div>
+    <div class="m-note"><strong>WoW: Forever Kaution:</strong> Bei Verkauf bekommst du die Kaution zu 100 % zurück. Das geschätzte Relist-Risiko basiert auf der empfohlenen Laufzeit (<strong>${esc(item.rec_duration || '8h')}</strong>).</div>
+    <div class="sec-title">1. Positive Faktoren (max. 100 Pkt)</div>
     <div class="factor-list">${factorsHtml}</div>
     <div class="sec-title">2. Warn-Flags & Risikoabzüge</div>
     ${penaltiesHtml}
@@ -1319,7 +1244,7 @@ function openScoreModalObj(item) {
       <div class="m-sum-row"><span>Abzgl. 5 % AH-Gebühr:</span><span style="color:var(--red)">-${fmtGoldHtml(ahFee)}</span></div>
       <div class="m-sum-row"><span>Auszahlung nach Gebühr:</span><span>${fmtGoldHtml(afterFee)}</span></div>
       <div class="m-sum-row"><span>Abzgl. ${isCycle ? 'Ziel-Kaufpreis (P20-Mix)' : 'realer Orderbuch-Ø-EK'}:</span><span style="color:var(--red)">-${fmtGoldHtml(buyRef)}</span></div>
-      <div class="m-sum-row"><span>Abzgl. Relist-Deposit:</span><span style="color:var(--red)">-${fmtGoldHtml(item.est_deposit)}</span></div>
+      <div class="m-sum-row"><span>Abzgl. Relist-Risiko (${esc(item.rec_duration || '8h')}):</span><span style="color:var(--red)">-${fmtGoldHtml(item.est_deposit)}</span></div>
       <div class="m-sum-row m-sum-total"><span>Netto / Stk (×${calc.effQty}):</span><span style="color:${netProfit > 0 ? 'var(--green)' : 'var(--red)'}">${fmtGoldHtml(netProfit)} (${fmtGoldPlain(calc.totalProfitCopper)})</span></div>
     </div>
     <div class="m-summary">
@@ -1340,7 +1265,37 @@ document.addEventListener('touchstart', e => {
   if (ACTIVE_CHART_HIDE && !e.target.closest('.chart-box')) ACTIVE_CHART_HIDE();
 }, { passive: true });
 
-/* === CHART, ORDERBUCH-STAFFEL & HEATMAP === */
+/* === CHART (INKL. 1-TAG INTRADAY-OVERLAY), DEPOSIT-BOX, ORDERBUCH & HEATMAP === */
+function buildDepositBoxHtml(item, qty) {
+  const d2 = item.dep_2h ?? 0;
+  const d8 = item.dep_8h ?? 0;
+  const d24 = item.dep_24h ?? 0;
+  if (d2 === 0 && d8 === 0 && d24 === 0) return '';
+  const rec = item.rec_duration || '8h';
+  const q = Math.max(1, qty || 1);
+  return `
+    <div class="book-wrap">
+      <div class="sec-title">WoW: Forever Kaution (bei Verkauf 100 % zurück · Empfehlung: ${esc(rec)})</div>
+      <div class="dep-grid">
+        <div class="dep-card ${rec === '2h' ? 'dep-rec' : ''}">
+          <div class="dep-h">2 Std (5 %)</div>
+          <div>${fmtGoldPlain(d2 * q)}</div>
+          <span class="dep-sub">${fmtGoldPlain(d2)} / Stk</span>
+        </div>
+        <div class="dep-card ${rec === '8h' ? 'dep-rec' : ''}">
+          <div class="dep-h">8 Std (20 %)</div>
+          <div>${fmtGoldPlain(d8 * q)}</div>
+          <span class="dep-sub">${fmtGoldPlain(d8)} / Stk</span>
+        </div>
+        <div class="dep-card">
+          <div class="dep-h">24 Std (60 %)</div>
+          <div>${fmtGoldPlain(d24 * q)}</div>
+          <span class="dep-sub">${fmtGoldPlain(d24)} / Stk</span>
+        </div>
+      </div>
+    </div>`;
+}
+
 function getVisibleHistory(item) {
   const all = (item.history || []).map(p => ({
     ts: p[0], min: p[1], ref: p[2],
@@ -1354,13 +1309,121 @@ function getVisibleHistory(item) {
   return { pts, spanDays: (pts[pts.length - 1].ts - pts[0].ts) / 86400 };
 }
 
+function getIntradayData(item) {
+  const all = (item.history || []).map(p => {
+    const d = new Date(p[0] * 1000);
+    const dayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const sec = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
+    return { ts: p[0], min: p[1], ref: p[2], med: p.length >= 4 ? p[3] : p[2], qty: p.length >= 5 ? p[4] : null, dayKey, sec };
+  }).sort((a, b) => a.ts - b.ts);
+
+  if (!all.length) return { todayKey: '', todayPts: [], prevDays: [], allVals: [] };
+  const dayMap = new Map();
+  for (const pt of all) {
+    if (!dayMap.has(pt.dayKey)) dayMap.set(pt.dayKey, []);
+    dayMap.get(pt.dayKey).push(pt);
+  }
+  const keys = [...dayMap.keys()];
+  const todayKey = keys[keys.length - 1];
+  const todayPts = dayMap.get(todayKey) || [];
+  const prevDays = keys.slice(0, -1).map(k => ({ dayKey: k, pts: dayMap.get(k) })).filter(d => d.pts.length >= 2);
+  const allVals = all.flatMap(p => [p.ref, p.min]);
+  return { todayKey, todayPts, prevDays, allVals };
+}
+
 function getBuyLineMeta(item) {
   if (item.mode === 'vendor') return { val: item.eff_cost || item.buy_now || 0, lbl: 'NPC-EK' };
   if (item.mode === 'cycle') return { val: item.target_buy || item.buy_now || 0, lbl: 'Ziel-Kauf' };
   return { val: item.buy_now || 0, lbl: 'Ø-EK' };
 }
 
+function buildIntradayChartHtml(item) {
+  const { todayPts, prevDays, allVals } = getIntradayData(item);
+  const refLbl = esc(item.ref_label || 'P10/P25');
+  const buyMeta = getBuyLineMeta(item);
+
+  if (!todayPts.length && !prevDays.length) {
+    return '<div class="sub" style="padding:28px;text-align:center">Noch keine Tagesdaten vorhanden.</div>';
+  }
+
+  const w = 960, ht = 290, padL = 70, padR = 20, padT = 18, padB = 30;
+  const vals = allVals.concat([buyMeta.val, item.target_sell].filter(v => v > 0));
+  const minV = Math.max(0, Math.min(...vals) * 0.93), maxV = Math.max(...vals) * 1.07 || 1;
+  const sx = sec => padL + (sec / 86400) * (w - padL - padR);
+  const sy = v => ht - padB - ((v - minV) / (maxV - minV)) * (ht - padT - padB);
+
+  let yGrid = '', xGrid = '';
+  for (let i = 0; i <= 4; i++) {
+    const r = i / 4, val = minV + (maxV - minV) * (1 - r), y = padT + r * (ht - padT - padB);
+    yGrid += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="#3a3122" stroke-width="1" opacity="0.55"/>
+      <text x="${padL - 8}" y="${(y + 4).toFixed(1)}" fill="#989386" font-size="11" text-anchor="end">${fmtGoldAxis(val)}</text>`;
+  }
+  for (let hr = 0; hr <= 24; hr += 4) {
+    const x = sx(hr * 3600);
+    const anc = hr === 0 ? 'start' : hr === 24 ? 'end' : 'middle';
+    xGrid += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${ht - padB}" stroke="#3a3122" stroke-width="1" opacity="0.32"/>
+      <text x="${x.toFixed(1)}" y="${ht - 8}" fill="#989386" font-size="11" text-anchor="${anc}">${String(hr).padStart(2, '0')}h</text>`;
+  }
+
+  const prevLines = prevDays.map((d, idx) => {
+    const ratio = prevDays.length > 1 ? idx / (prevDays.length - 1) : 1;
+    const op = (0.14 + ratio * 0.16).toFixed(2);
+    const path = d.pts.map(p => `${sx(p.sec).toFixed(1)},${sy(p.ref).toFixed(1)}`).join(' ');
+    return `<polyline fill="none" stroke="#c8d4e8" stroke-width="1.35" opacity="${op}" points="${path}"/>`;
+  }).join('');
+
+  let todaySvg = '';
+  if (todayPts.length >= 2) {
+    const tRef = todayPts.map(p => `${sx(p.sec).toFixed(1)},${sy(p.ref).toFixed(1)}`).join(' ');
+    const tMin = todayPts.map(p => `${sx(p.sec).toFixed(1)},${sy(p.min).toFixed(1)}`).join(' ');
+    const tArea = `${sx(todayPts[0].sec).toFixed(1)},${ht - padB} ${tRef} ${sx(todayPts[todayPts.length - 1].sec).toFixed(1)},${ht - padB}`;
+    todaySvg = `<polygon fill="url(#refGrad)" points="${tArea}"/>
+      <polyline fill="none" stroke="#989386" stroke-width="1.4" opacity="0.85" points="${tMin}"/>
+      <polyline fill="none" stroke="#58b4ff" stroke-width="2.6" points="${tRef}"/>`;
+  } else if (todayPts.length === 1) {
+    const p = todayPts[0];
+    todaySvg = `<circle cx="${sx(p.sec).toFixed(1)}" cy="${sy(p.ref).toFixed(1)}" r="4.5" fill="#58b4ff" stroke="#080a0f" stroke-width="1.8"/>`;
+  }
+
+  const sellLine = item.target_sell > 0
+    ? `<line x1="${padL}" y1="${sy(item.target_sell).toFixed(1)}" x2="${w - padR}" y2="${sy(item.target_sell).toFixed(1)}" stroke="#ffd100" stroke-dasharray="5 5" stroke-width="1.4"/>`
+    : '';
+  const buyLine = buyMeta.val > 0
+    ? `<line x1="${padL}" y1="${sy(buyMeta.val).toFixed(1)}" x2="${w - padR}" y2="${sy(buyMeta.val).toFixed(1)}" stroke="#34d369" stroke-dasharray="5 5" stroke-width="1.4"/>`
+    : '';
+
+  return `
+    <div class="chart-legend">
+      <div class="chart-legend-items">
+        <span><i class="leg-dot" style="background:#58b4ff"></i>Heute 0–24h (${refLbl})</span>
+        <span><i class="leg-dot" style="background:#c8d4e8;opacity:0.45"></i>Vortage (${prevDays.length} Tage)</span>
+        ${item.target_sell > 0 ? `<span><i class="leg-dot" style="background:#ffd100"></i>${item.mode === 'vendor' ? 'AH-VK' : 'Ziel-VK'} (${fmtGoldPlain(item.target_sell)})</span>` : ''}
+        ${buyMeta.val > 0 ? `<span><i class="leg-dot" style="background:#34d369"></i>${buyMeta.lbl} (${fmtGoldPlain(buyMeta.val)})</span>` : ''}
+      </div>
+      <span style="font-variant-numeric:tabular-nums">Heute: ${todayPts.length} Scans · Muster aus ${prevDays.length} Vortagen</span>
+    </div>
+    <svg id="priceChartSvg" viewBox="0 0 ${w} ${ht}" style="width:100%;height:auto;display:block;touch-action:none">
+      <defs>
+        <linearGradient id="refGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#58b4ff" stop-opacity="0.22"/>
+          <stop offset="100%" stop-color="#58b4ff" stop-opacity="0.01"/>
+        </linearGradient>
+      </defs>
+      ${yGrid}${xGrid}
+      ${prevLines}
+      ${sellLine}${buyLine}
+      ${todaySvg}
+      <line id="chLine" x1="0" y1="${padT}" x2="0" y2="${ht - padB}" stroke="#ece6d9" stroke-dasharray="3 3" stroke-width="1.2" opacity="0"/>
+      <circle id="chDotRef" cx="0" cy="0" r="5" fill="#58b4ff" stroke="#080a0f" stroke-width="2" opacity="0"/>
+      <circle id="chDotMin" cx="0" cy="0" r="4" fill="#c8d4e8" stroke="#080a0f" stroke-width="1.8" opacity="0"/>
+      <rect id="chOverlay" x="${padL}" y="${padT}" width="${w - padL - padR}" height="${ht - padT - padB}" fill="transparent" style="cursor:crosshair"/>
+    </svg>
+    <div class="chart-tooltip" id="chartTooltip"></div>`;
+}
+
 function buildChartHtml(item) {
+  if (CONFIG.chartDays === 1) return buildIntradayChartHtml(item);
+
   const { pts, spanDays } = getVisibleHistory(item);
   const refLbl = esc(item.ref_label || 'P10/P25');
   const buyMeta = getBuyLineMeta(item);
@@ -1430,7 +1493,107 @@ function buildChartHtml(item) {
     <div class="chart-tooltip" id="chartTooltip"></div>`;
 }
 
+function attachIntradayChartHover(item) {
+  ACTIVE_CHART_HIDE = null;
+  const svg = document.getElementById('priceChartSvg');
+  const overlay = document.getElementById('chOverlay');
+  const tooltip = document.getElementById('chartTooltip');
+  if (!svg || !overlay || !tooltip) return;
+
+  const { todayPts, prevDays, allVals } = getIntradayData(item);
+  if (!todayPts.length && !prevDays.length) return;
+
+  const buyMeta = getBuyLineMeta(item);
+  const w = 960, ht = 290, padL = 70, padR = 20, padT = 18, padB = 30;
+  const vals = allVals.concat([buyMeta.val, item.target_sell].filter(v => v > 0));
+  const minV = Math.max(0, Math.min(...vals) * 0.93), maxV = Math.max(...vals) * 1.07 || 1;
+  const sx = sec => padL + (sec / 86400) * (w - padL - padR);
+  const sy = v => ht - padB - ((v - minV) / (maxV - minV)) * (ht - padT - padB);
+
+  const line = document.getElementById('chLine');
+  const dotRef = document.getElementById('chDotRef');
+  const dotMin = document.getElementById('chDotMin');
+  const refLbl = esc(item.ref_label || 'P10/P25');
+  let lastTouchTs = 0;
+
+  function updateAt(clientX) {
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const relX = ((clientX - rect.left) / rect.width) * w;
+    const rawSec = Math.max(0, Math.min(86399, ((relX - padL) / (w - padL - padR)) * 86400));
+
+    let todayBest = null, todayDist = Infinity;
+    for (const p of todayPts) {
+      const d = Math.abs(p.sec - rawSec);
+      if (d < todayDist) { todayDist = d; todayBest = p; }
+    }
+    if (todayDist > 4200) todayBest = null;
+
+    const snapSec = todayBest ? todayBest.sec : rawSec;
+    const prevRefs = [];
+    for (const d of prevDays) {
+      let bestP = null, bestD = Infinity;
+      for (const p of d.pts) {
+        const diff = Math.abs(p.sec - snapSec);
+        if (diff < bestD) { bestD = diff; bestP = p; }
+      }
+      if (bestP && bestD <= 3600) prevRefs.push(bestP.ref);
+    }
+
+    const cx = sx(snapSec);
+    line.setAttribute('x1', cx); line.setAttribute('x2', cx); line.setAttribute('opacity', '0.7');
+    if (todayBest) {
+      dotRef.setAttribute('cx', cx); dotRef.setAttribute('cy', sy(todayBest.ref)); dotRef.setAttribute('opacity', '1');
+    } else {
+      dotRef.setAttribute('opacity', '0');
+    }
+
+    let prevHtml = '';
+    if (prevRefs.length) {
+      const prevMed = Math.round(median(prevRefs));
+      const prevMin = Math.min(...prevRefs);
+      const prevMax = Math.max(...prevRefs);
+      dotMin.setAttribute('cx', cx); dotMin.setAttribute('cy', sy(prevMed)); dotMin.setAttribute('opacity', '0.9');
+      prevHtml = `
+        <div class="ct-row"><span>Vortage Ø (${prevRefs.length}T):</span><span>${fmtGoldHtml(prevMed)}</span></div>
+        <div class="ct-row"><span>Spanne Vortage:</span><span>${fmtGoldAxis(prevMin)} – ${fmtGoldAxis(prevMax)}</span></div>`;
+    } else {
+      dotMin.setAttribute('opacity', '0');
+    }
+
+    const todayHtml = todayBest
+      ? `<div class="ct-row"><span>Heute (${refLbl}):</span><span>${fmtGoldHtml(todayBest.ref)}</span></div>
+         <div class="ct-row"><span>Heute (Min):</span><span>${fmtGoldHtml(todayBest.min)}</span></div>`
+      : '<div class="ct-row"><span>Heute:</span><span style="color:var(--muted)">noch kein Scan</span></div>';
+
+    tooltip.innerHTML = `<div class="ct-time">${fmtSecOfDay(snapSec)} Uhr</div>${todayHtml}${prevHtml}`;
+    tooltip.style.display = 'block';
+    if (cx / w > 0.55) { tooltip.style.left = '80px'; tooltip.style.right = 'auto'; }
+    else { tooltip.style.right = '22px'; tooltip.style.left = 'auto'; }
+  }
+
+  function hide() {
+    line.setAttribute('opacity', '0');
+    dotRef.setAttribute('opacity', '0');
+    dotMin.setAttribute('opacity', '0');
+    tooltip.style.display = 'none';
+  }
+
+  ACTIVE_CHART_HIDE = hide;
+
+  overlay.addEventListener('mousemove', e => { if (Date.now() - lastTouchTs < 650) return; updateAt(e.clientX); });
+  overlay.addEventListener('mouseleave', hide);
+  overlay.addEventListener('touchstart', e => { lastTouchTs = Date.now(); if (e.touches[0]) updateAt(e.touches[0].clientX); }, { passive: true });
+  overlay.addEventListener('touchmove', e => { lastTouchTs = Date.now(); if (e.touches[0]) updateAt(e.touches[0].clientX); }, { passive: true });
+  overlay.addEventListener('touchend', () => { lastTouchTs = Date.now(); hide(); }, { passive: true });
+  overlay.addEventListener('touchcancel', () => { lastTouchTs = Date.now(); hide(); }, { passive: true });
+}
+
 function attachChartHover(item) {
+  if (CONFIG.chartDays === 1) {
+    attachIntradayChartHover(item);
+    return;
+  }
   ACTIVE_CHART_HIDE = null;
   const svg = document.getElementById('priceChartSvg');
   const overlay = document.getElementById('chOverlay');
@@ -1604,10 +1767,12 @@ function renderDetail(item) {
   let actionBtnHtml = '';
   let planBoxTitle = 'Item-Daten & Orderbuch-Kaufplan';
   let planRowsHtml = '';
+  let depositQty = 1;
 
   if (isVendor) {
     const v = computeVendorMetrics(item);
     CURRENT_DETAIL_ITEM = v;
+    depositQty = v.eff_qty;
     const badgeCls = v.net_profit > 0 ? 'b-high' : 'b-low';
     actionBtnHtml = `<button type="button" class="badge ${badgeCls}" style="padding:7px 12px;font-size:0.84rem" onclick="openScoreModalCurrent()">ROI ${v.net_roi_pct.toFixed(0)} % · Rechnung</button>`;
     planBoxTitle = `NPC-Kaufplan (${esc(VENDOR_CITIES[CONFIG.vendorCity]?.label || 'Allianz')})`;
@@ -1626,7 +1791,7 @@ function renderDetail(item) {
       <div class="action-row"><span>NPC-Stückpreis (${v.honored ? '-10% Ruf' : 'Neutral'}):</span><span>${fmtGoldHtml(v.eff_cost)}</span></div>
       <div class="action-row"><span>Geschätzter AH-Verkaufspreis:</span><span>${fmtGoldHtml(v.target_sell)}</span></div>
       <div class="action-row"><span>Aktueller AH-Min / Fair Value:</span><span>${v.out_of_stock ? '<strong style="color:var(--gold)">AH leer!</strong>' : fmtGoldPlain(v.cur_min)} / ${fmtGoldPlain(v.fair_value)}</span></div>
-      <div class="action-row"><span>Gesch. Relist-Deposit / Stk:</span><span>${fmtGoldHtml(v.est_deposit)}</span></div>
+      <div class="action-row"><span>Gesch. Relist-Risiko (${esc(v.rec_duration || '8h')}):</span><span>${fmtGoldHtml(v.est_deposit)} / Stk</span></div>
       <div class="action-row"><span>Netto-Gewinn / Stk (ROI):</span><span style="color:${v.net_profit > 0 ? 'var(--green)' : 'var(--red)'}">${fmtGoldHtml(v.net_profit)} (${v.net_roi_pct.toFixed(0)} %)</span></div>
       <div class="action-row sep">
         <span>Pot. Tagesgewinn (~${v.eff_qty} Stk/Tag):</span>
@@ -1635,6 +1800,7 @@ function renderDetail(item) {
       <div class="action-row"><span>Bestes Verkaufsfenster im AH:</span><span>${esc(v.best_sell_window)}</span></div>`;
   } else {
     const effQty = item.eff_qty || getEffectiveQty(item);
+    depositQty = effQty;
     const liveScore = item.live_score !== undefined ? item.live_score : computeItemScore(item).score;
     const buyRef = isCycle ? (item.target_buy || item.buy_now) : item.buy_now;
     const totalInv = (buyRef || 0) * effQty;
@@ -1645,14 +1811,16 @@ function renderDetail(item) {
     let extraRows = '';
     if (isCycle) {
       const st = cycleStatusInfo(item);
+      const sr = item.stock_ratio_pct !== undefined ? `${item.stock_ratio_pct} % vom Ø-Bestand` : '-';
       extraRows = `
         <div class="action-row"><span>Aktueller Paket-Ø-EK / Status:</span><span>${fmtGoldHtml(item.cur_buy)} <span class="status-pill ${st.cls}" style="margin-left:6px">${st.label}</span></span></div>
         <div class="action-row"><span>Verfügbar in Zielzone (≤ +5 %):</span><span>${item.live_avail_qty || 0} Stk</span></div>
-        <div class="action-row"><span>Abgeschlossene Zyklen:</span><span>${item.cycles_raw}× (7T-Gew: ${fmtNum(item.cycles_eff, 1)} · letzte 7T: ${item.recent_cycles}×)</span></div>`;
+        <div class="action-row"><span>Abgeschlossene Zyklen:</span><span>${item.cycles_raw}× (7T-Gew: ${fmtNum(item.cycles_eff, 1)} · letzte 7T: ${item.recent_cycles}×)</span></div>
+        <div class="action-row"><span>Bestands-Spannung:</span><span>${sr}</span></div>`;
     } else {
       const maxBuyRow = item.max_buy ? `<div class="action-row"><span>Kaufe alle Stufen bis max.:</span><strong>${fmtGoldHtml(item.max_buy)}</strong></div>` : '';
       const bandRow = item.entry_pct !== undefined
-        ? `<div class="action-row"><span>Einstiegsband (Historie):</span><span>Perzentil ${fmtNum(item.entry_pct, 0)} % (P30: ${fmtGoldPlain(item.hist_min_p30 || 0)})</span></div>`
+        ? `<div class="action-row"><span>Einstiegsband (Historie):</span><span>Perzentil ${fmtNum(item.entry_pct, 0)} % (P15: ${fmtGoldPlain(item.hist_min_p30 || 0)})</span></div>`
         : '';
       extraRows = `
         <div class="action-row"><span>Verfügbar im kaufbaren Buch:</span><span>${item.bottom_qty || effQty} Stk</span></div>
@@ -1664,9 +1832,9 @@ function renderDetail(item) {
       <div class="action-row"><span>Empfohlene Kaufmenge:</span><strong>${effQty} Stk</strong></div>
       ${extraRows}
       <div class="action-row"><span>${isCycle ? 'Ziel-Einkaufspreis (P20-Mix):' : 'Realer Ø-Einkaufspreis / Stk:'}</span><span>${fmtGoldHtml(buyRef)}</span></div>
-      <div class="action-row"><span>Fair Value (${refLbl}):</span><span>${fmtGoldHtml(item.fair_value)}</span></div>
+      <div class="action-row"><span>Fair Value (TSM / ${refLbl}):</span><span>${fmtGoldHtml(item.fair_value)}</span></div>
       <div class="action-row"><span>Ziel-Verkaufspreis / Stk:</span><span>${fmtGoldHtml(item.target_sell)}</span></div>
-      <div class="action-row"><span>Gesch. Relist-Deposit / Stk:</span><span>${fmtGoldHtml(item.est_deposit)}</span></div>
+      <div class="action-row"><span>Gesch. Relist-Risiko (${esc(item.rec_duration || '8h')}):</span><span>${fmtGoldHtml(item.est_deposit)} / Stk</span></div>
       <div class="action-row"><span>Netto-Gewinn / Stk (ROI):</span><span style="color:${item.net_profit > 0 ? 'var(--green)' : 'var(--red)'}">${fmtGoldHtml(item.net_profit)} (${Number(item.net_roi_pct || 0).toFixed(1)} %)</span></div>
       <div class="action-row sep">
         <span>Gesamt-Invest → Netto-Gewinn:</span>
@@ -1695,6 +1863,7 @@ function renderDetail(item) {
       <div class="chart-header">
         <div class="sec-title" style="margin:0">Interaktiver Preisverlauf (Tippen & Ziehen am Handy)</div>
         <div class="range-group">
+          <button type="button" class="range-btn ${CONFIG.chartDays === 1 ? 'active' : ''}" onclick="setChartDays(1)">1 Tag</button>
           <button type="button" class="range-btn ${CONFIG.chartDays === 3 ? 'active' : ''}" onclick="setChartDays(3)">3 Tage</button>
           <button type="button" class="range-btn ${CONFIG.chartDays === 7 ? 'active' : ''}" onclick="setChartDays(7)">7 Tage</button>
           <button type="button" class="range-btn ${CONFIG.chartDays === 14 ? 'active' : ''}" onclick="setChartDays(14)">14 Tage</button>
@@ -1706,6 +1875,7 @@ function renderDetail(item) {
       <div class="detail-box">
         <div class="sec-title">${planBoxTitle}</div>
         ${planRowsHtml}
+        ${buildDepositBoxHtml(CURRENT_DETAIL_ITEM, depositQty)}
         ${buildOrderBookHtml(CURRENT_DETAIL_ITEM)}
       </div>
       <div class="detail-box">
