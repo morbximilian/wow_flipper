@@ -1046,3 +1046,40 @@ tbody tr.active { background: linear-gradient(90deg, rgba(200, 155, 60, 0.18), r
   color: #cfeaff;
   font-size: 0.82rem;
 }
+
+.dep-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.dep-card {
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  text-align: center;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dep-card.dep-rec {
+  border-color: rgba(52, 211, 105, 0.55);
+  background: rgba(52, 211, 105, 0.08);
+}
+
+.dep-card .dep-h {
+  font-size: 0.68rem;
+  color: var(--gold-soft);
+  text-transform: uppercase;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.dep-card .dep-sub {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--muted);
+  margin-top: 1px;
+}
