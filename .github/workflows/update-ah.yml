@@ -58,6 +58,10 @@ jobs:
           gzip -9 -c wow_forever.db > dist/wow_forever.db.gz
           touch dist/.nojekyll
 
+          # Automatischer Cache-Buster fuer style.css und app.js
+          VER=$(date +%s)
+          sed -i "s|\./style\.css|./style.css?v=${VER}|g; s|\./app\.js|./app.js?v=${VER}|g" dist/index.html
+
           cd dist
           git init
           git config user.name "github-actions[bot]"
