@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Auktionshaus-Berater | WoW: Forever (EU · Allianz)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css?v=1797095920" />
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="crest font-wow" aria-hidden="true">⚜</div>
+      <div>
+        <h1 class="font-wow">Auktionshaus-Berater</h1>
+        <div class="sub" id="metaLine">Verbinde mit Handelsregister...</div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn" onclick="switchTab('vendor')">NPC-Handel</button>
+      <button type="button" class="btn" onclick="switchTab('market')">Alle AH-Items</button>
+      <button type="button" class="btn btn-wow" onclick="loadData()">Aktualisieren</button>
+    </div>
+  </header>
+
+  <div class="banner" id="statusBanner"></div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="lbl" id="kCountLbl">Watchlist-Items</div><div class="val" id="kCount">-</div></div>
+    <div class="kpi"><div class="lbl" id="kTopLbl">Sofort kaufbar (≤ +5 %)</div><div class="val" id="kTopScore" style="color:var(--green)">-</div></div>
+    <div class="kpi"><div class="lbl" id="kAvgLbl">Ø Zyklus-ROI</div><div class="val" id="kAvgRoi" style="color:var(--gold)">-</div></div>
+    <div class="kpi"><div class="lbl">Historie & Markt</div><div class="val" id="kHistory">-</div></div>
+  </div>
+
+  <nav class="nav-tabs" role="tablist">
+    <button type="button" class="nav-tab font-wow active" id="tabBtnCycles" onclick="switchTab('cycles')">
+      Zyklus-Watchlist <span class="tab-count" id="tabCountCycles">-</span>
+    </button>
+    <button type="button" class="nav-tab font-wow" id="tabBtnFlips" onclick="switchTab('flips')">
+      Krasse Deals <span class="tab-count" id="tabCountFlips">-</span>
+    </button>
+    <button type="button" class="nav-tab font-wow" id="tabBtnVendor" onclick="switchTab('vendor')">
+      NPC-Handel <span class="tab-count" id="tabCountVendor">-</span>
+    </button>
+    <button type="button" class="nav-tab font-wow" id="tabBtnMarket" onclick="switchTab('market')">
+      Kompletter Markt <span class="tab-count" id="tabCountMarket">Live-DB</span>
+    </button>
+  </nav>
+
+  <!-- TAB 1: PROGNOSTISCHE ZYKLUS-WATCHLIST (HAUPTFOKUS) -->
+  <section id="viewCycles">
+    <div class="panel-frame cycle-info-bar">
+      <div>
+        <strong style="color:var(--gold)">Zyklus-Watchlist (Hauptfokus · Handwerk & Verbrauchbares):</strong>
+        Bewertet stetige Preiszyklen mit 7-Tage-Zeitverfall, TSM-bereinigtem Fair Value und Bestandsdruck (mind. 2g Paketgewinn).
+        <strong>JETZT!</strong> leuchtet nur, wenn real genügend Stückzahl in der Kaufzone steht.
+      </div>
+    </div>
+
+    <div class="panel-frame filters">
+      <div class="fgroup f-wide"><label for="cSearch">Watchlist durchsuchen</label><input type="text" id="cSearch" placeholder="z.B. Kiste, Verfügung, Kraut..." oninput="renderCycles()" /></div>
+      <div class="fgroup f-med">
+        <label for="cClass">Kategorie</label>
+        <select id="cClass" onchange="renderCycles()">
+          <option value="__CONSUMABLES_CRAFT__" selected>Verbrauchsgüter & Handwerk</option>
+          <option value="">Alle Kategorien</option>
+        </select>
+      </div>
+      <div class="fgroup f-med">
+        <label for="cStatus">Einstiegs-Status</label>
+        <select id="cStatus" onchange="renderCycles()">
+          <option value="">Alle (Watchlist komplett)</option>
+          <option value="now">Nur JETZT kaufbar (≤ +5 %)</option>
+          <option value="near">JETZT & Nah dran (≤ +15 %)</option>
+        </select>
+      </div>
+      <div class="fgroup f-sm"><label for="cMinScore">Min. Score</label><input type="number" id="cMinScore" value="30" min="0" max="100" oninput="renderCycles()" /></div>
+      <div class="fgroup f-sm"><label for="cMinPackProfit">Min. Paketgewinn (g)</label><input type="number" id="cMinPackProfit" value="2" min="0" step="0.5" oninput="renderCycles()" /></div>
+      <div class="fgroup f-sm"><label for="cMinCycles">Min. Zyklen</label><input type="number" id="cMinCycles" value="2" min="1" max="50" oninput="renderCycles()" /></div>
+      <div class="fgroup f-med">
+        <label for="cSort">Sortierung</label>
+        <select id="cSort" onchange="renderCycles()">
+          <option value="ready_score" selected>Kaufbereit → Zyklus-Score</option>
+          <option value="score">Zyklus-Score (hoch → niedrig)</option>
+          <option value="dist_asc">Am nächsten am Ziel-Kauf</option>
+          <option value="total_profit">Paketgewinn (Gold)</option>
+          <option value="net_roi_pct">Zyklus-ROI %</option>
+          <option value="cycles_eff">Meiste frische Zyklen</option>
+          <option value="flip_rate_pct">Flip-Rate %/Tag</option>
+        </select>
+      </div>
+      <div class="fchecks">
+        <label class="fcheck"><input type="checkbox" id="cSafeOnly" onchange="renderCycles()" />Ohne Warn-Flags</label>
+      </div>
+    </div>
+
+    <div class="card list-card">
+      <div class="list-bar">
+        <span id="cyclesListInfo">Zeile anklicken für Orderbuch, 2h/8h/24h-Kaution & Chart.</span>
+        <a href="#detailSection" class="jump-link">Zu den Details ↓</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Score</th><th>Item</th><th>Status / Real-Ø-EK</th><th class="num">Ziel-Kauf</th>
+              <th class="num">Ziel-VK</th><th class="num">Paketgewinn (ROI)</th><th class="num">Zyklen (7T-Gew.)</th><th>Kauf- / VK-Fenster</th>
+            </tr>
+          </thead>
+          <tbody id="cyclesTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: KRASSE DEALS (STRENG VERSCHÄRFTE LIVE-SCHNÄPPCHEN) -->
+  <section id="viewFlips" class="hidden">
+    <div class="panel-frame strategy-card">
+      <div class="strategy-top">
+        <div class="preset-group" id="presetBar"><span class="preset-label">Strategie</span></div>
+        <button type="button" class="btn btn-sm" id="toggleTuningBtn" onclick="toggleTuningDrawer()">Score-Logik anpassen ▾</button>
+      </div>
+      <div class="strategy-desc">
+        <span id="presetDesc"></span>
+        <span id="weightSummary" class="weight-summary"></span>
+      </div>
+      <div class="tuning-drawer" id="tuningDrawer">
+        <div class="tuning-title">
+          <span>Gewichtung der 5 Score-Faktoren (auf 100 Punkte normiert)</span>
+          <button type="button" class="btn btn-sm" onclick="applyPreset('balanced')">Standard wiederherstellen</button>
+        </div>
+        <div class="slider-grid">
+          <div class="slider-item">
+            <div class="slider-head"><span>Netto-ROI (%)</span><span class="slider-val" id="lblWRoi">25 Pkt</span></div>
+            <input type="range" id="slWRoi" min="0" max="50" step="1" oninput="onSliderChange()" />
+            <div class="slider-sub">Rendite auf Basis des realen Ø-EK (Orderbuch)</div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Tägliche Flip-Rate</span><span class="slider-val" id="lblWFlip">20 Pkt</span></div>
+            <input type="range" id="slWFlip" min="0" max="50" step="1" oninput="onSliderChange()" />
+            <div class="slider-sub">Täglicher Umschlag im Verhältnis zum Bestand</div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Fair-Value-Rabatt (%)</span><span class="slider-val" id="lblWDiscount">25 Pkt</span></div>
+            <input type="range" id="slWDiscount" min="0" max="50" step="1" oninput="onSliderChange()" />
+            <div class="slider-sub">Abstand des realen Ø-EK zum TSM-Fair-Value</div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Tagesvolumen</span><span class="slider-val" id="lblWVolume">15 Pkt</span></div>
+            <input type="range" id="slWVolume" min="0" max="50" step="1" oninput="onSliderChange()" />
+            <div class="slider-sub">Geschätzte verkaufte Stückzahl pro Tag</div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Gesamtgewinn (Gold)</span><span class="slider-val" id="lblWProfit">15 Pkt</span></div>
+            <input type="range" id="slWProfit" min="0" max="50" step="1" oninput="onSliderChange()" />
+            <div class="slider-sub">Netto-Gewinn für die real kaufbare Menge</div>
+          </div>
+        </div>
+        <div class="tuning-title"><span>Kapital-Limit, Skalierung & Risikofilter</span></div>
+        <div class="slider-grid" style="margin-bottom:0">
+          <div class="slider-item">
+            <div class="slider-head"><span>Max. Einsatz pro Position</span><span class="slider-val" id="lblMaxInvest">150g</span></div>
+            <input type="range" id="slMaxInvest" min="25" max="525" step="25" oninput="onSliderChange()" />
+            <div class="slider-sub">Berechnet Kaufstufen & Ø-EK live aus dem Orderbuch (525 = Unbegrenzt)</div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Gold-Skala (Halbwert)</span><span class="slider-val" id="lblHalfGold">5,0g</span></div>
+            <input type="range" id="slHalfGold" min="0.5" max="25" step="0.5" oninput="onSliderChange()" />
+            <div class="slider-sub">Gesamtgewinn für 50 % der Gewinn-Punkte</div>
+          </div>
+          <div class="slider-item">
+            <div class="slider-head"><span>Risiko-Strenge (Warn-Flags)</span><span class="slider-val" id="lblPenaltyMult">100 %</span></div>
+            <input type="range" id="slPenaltyMult" min="50" max="150" step="10" oninput="onSliderChange()" />
+            <div class="slider-sub">Stärke der Punktabzüge bei Warn-Flags</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-frame filters">
+      <div class="fgroup f-wide"><label for="fSearch">Item suchen</label><input type="text" id="fSearch" placeholder="z.B. Lotus, Erz, ID..." oninput="render()" /></div>
+      <div class="fgroup f-med"><label for="fClass">Kategorie</label><select id="fClass" onchange="render()"><option value="">Alle Kategorien</option><option value="__CONSUMABLES_CRAFT__">Verbrauchsgüter & Handwerk</option></select></div>
+      <div class="fgroup f-sm"><label for="fScore">Min. Score</label><input type="number" id="fScore" value="45" min="0" max="100" oninput="render()" /></div>
+      <div class="fgroup f-sm"><label for="fMinProfit">Min. Gewinn/Stk (g)</label><input type="number" id="fMinProfit" placeholder="0" min="0" step="0.5" oninput="render()" /></div>
+      <div class="fgroup f-sm"><label for="fFlip">Min. Flip %/Tag</label><input type="number" id="fFlip" value="0" min="0" max="100" oninput="render()" /></div>
+      <div class="fgroup f-sm"><label for="fMaxGold">Max. Ø-EK/Stk (g)</label><input type="number" id="fMaxGold" placeholder="alle" min="0" step="0.5" oninput="render()" /></div>
+      <div class="fgroup f-med">
+        <label for="fSort">Sortierung</label>
+        <select id="fSort" onchange="render()">
+          <option value="score">Flip-Score (hoch → niedrig)</option>
+          <option value="total_profit">Gesamtgewinn pro Flip</option>
+          <option value="net_profit">Netto-Gewinn / Stk</option>
+          <option value="net_roi_pct">Netto-ROI %</option>
+          <option value="flip_rate_pct">Flip-Rate %/Tag</option>
+          <option value="daily_sold_est">Verkäufe / Tag</option>
+        </select>
+      </div>
+      <div class="fchecks">
+        <label class="fcheck"><input type="checkbox" id="fHideBait" checked onchange="render()" />BAIT ausblenden</label>
+        <label class="fcheck"><input type="checkbox" id="fSafeOnly" onchange="render()" />Ohne Warn-Flags</label>
+      </div>
+    </div>
+
+    <div class="card list-card">
+      <div class="list-bar">
+        <span><strong>Strenger Filter:</strong> Nur Extrem-Rabatte (≥ 20 % ROI, ≥ 20 % unter Fair Value, ≥ 3g Paketgewinn, unteres 15 %-Band).</span>
+        <a href="#detailSection" class="jump-link">Zu den Details ↓</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Score</th><th>Item</th><th class="num">Ø-EK (bis Max)</th><th class="num">Ziel-VK</th>
+              <th class="num">Netto / Stk (Gesamt)</th><th class="num">ROI</th><th class="num">Flip / Tag</th><th>Kauf- / VK-Fenster</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: NPC-HANDEL (VENDOR-TO-AH MIT STADT-UMSCHALTER) -->
+  <section id="viewVendor" class="hidden">
+    <div class="panel-frame strategy-card">
+      <div class="strategy-top">
+        <div class="preset-group" id="vendorCityBar"><span class="preset-label">Standort</span></div>
+      </div>
+      <div class="strategy-desc">
+        <span id="vendorCityDesc">Zeigt nur NPC-Waren deiner gewählten Stadt samt exaktem Händler und Weg zum Auktionshaus.</span>
+      </div>
+    </div>
+
+    <div class="panel-frame filters">
+      <div class="fgroup f-wide"><label for="vSearch">NPC-Item oder Händler suchen</label><input type="text" id="vSearch" placeholder="z.B. Phiole, Faden, Kerze, Mullby..." oninput="renderVendor()" /></div>
+      <div class="fgroup f-med">
+        <label for="vZone">Entfernung zum AH</label>
+        <select id="vZone" onchange="renderVendor()">
+          <option value="">Alle Viertel (gewählte Stadt)</option>
+          <option value="ah_near">Nur direkt am AH</option>
+          <option value="district">Übrige Stadtviertel</option>
+        </select>
+      </div>
+      <div class="fgroup f-sm"><label for="vMinSold">Min. Verk./Tag</label><input type="number" id="vMinSold" value="1" min="0" step="1" oninput="renderVendor()" /></div>
+      <div class="fgroup f-med">
+        <label for="vSort">Sortierung</label>
+        <select id="vSort" onchange="renderVendor()">
+          <option value="daily_profit">Pot. Tagesgewinn (Gold)</option>
+          <option value="net_profit">Netto-Gewinn / Stk</option>
+          <option value="net_roi_pct">ROI %</option>
+          <option value="daily_sold_est">Verkäufe / Tag</option>
+          <option value="vendor_cost">NPC-EK (günstig → teuer)</option>
+        </select>
+      </div>
+      <div class="fchecks">
+        <label class="fcheck"><input type="checkbox" id="vHonored" checked onchange="renderVendor()" />10 % Ruf-Rabatt (Wohlwollend)</label>
+        <label class="fcheck"><input type="checkbox" id="vProfitOnly" checked onchange="renderVendor()" />Nur profitabel</label>
+      </div>
+    </div>
+
+    <div class="card list-card">
+      <div class="list-bar">
+        <span id="vendorListInfo">Zeile anklicken für 14-Tage-Chart, Konkurrenz-Orderbuch & Händler-Standort.</span>
+        <a href="#detailSection" class="jump-link">Zu den Details ↓</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Weg</th><th>Item & Händler</th><th class="num">NPC-EK</th><th class="num">AH-VK (Min / Ref)</th>
+              <th class="num">Netto / Stk</th><th class="num">ROI</th><th class="num">Pot. Tagesgewinn</th><th class="num">AH-Bestand</th>
+            </tr>
+          </thead>
+          <tbody id="vendorTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: KOMPLETTER MARKT -->
+  <section id="viewMarket" class="hidden">
+    <div id="marketInitCard" class="card list-card market-loader">
+      <h3 class="font-wow">Gesamtes Auktionshaus durchsuchen</h3>
+      <p>
+        Lädt die komplette 14-Tage-Datenbank (<code>wow_forever.db.gz</code>) erst auf Knopfdruck direkt in deinen Browser.
+        Danach kannst du nach <strong>jedem einzelnen gelisteten Item</strong> suchen und Preisverlauf, Heatmap sowie Bewertung prüfen.
+      </p>
+      <button type="button" class="btn btn-wow" id="loadMarketBtn" onclick="initFullMarketDb()">Komplette AH-Datenbank jetzt laden</button>
+      <div class="sub" id="marketLoadStatus" style="margin-top:10px"></div>
+    </div>
+
+    <div id="marketReadyWrap" class="hidden">
+      <div class="panel-frame filters">
+        <div class="fgroup f-wide"><label for="mSearch">Beliebiges Item suchen (Name oder ID)</label><input type="text" id="mSearch" placeholder="z.B. Schwarzer Lotus, Arkanitbarren, 13468..." oninput="renderMarketTable()" /></div>
+        <div class="fgroup f-med"><label for="mClass">Kategorie</label><select id="mClass" onchange="renderMarketTable()"><option value="">Alle Kategorien</option><option value="__CONSUMABLES_CRAFT__">Verbrauchsgüter & Handwerk</option></select></div>
+        <div class="fgroup f-med">
+          <label for="mSort">Sortierung</label>
+          <select id="mSort" onchange="renderMarketTable()">
+            <option value="listing_count">Meiste Angebote</option>
+            <option value="total_qty">Höchster Bestand</option>
+            <option value="min_unit_asc">Preis (günstig → teuer)</option>
+            <option value="min_unit_desc">Preis (teuer → günstig)</option>
+            <option value="name">Name (A → Z)</option>
+          </select>
+        </div>
+        <div class="fchecks"><span class="market-pill" id="marketMetaPill">Geladen</span></div>
+      </div>
+
+      <div class="card list-card">
+        <div class="list-bar">
+          <span id="marketListInfo">Item anklicken für vollständige 14-Tage-Analyse darunter.</span>
+          <a href="#detailSection" class="jump-link">Zur Item-Analyse ↓</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Status</th><th>Item</th><th class="num">Min-Preis</th><th class="num">P10 / Markt</th>
+                <th class="num">Median</th><th class="num">Bestand</th><th class="num">Angebote</th>
+              </tr>
+            </thead>
+            <tbody id="marketTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VOLLBREITER DETAILBEREICH -->
+  <section class="card detail-wrap" id="detailSection">
+    <div class="sub">Wähle oben ein Item für 14-Tage-Preisverlauf, Orderbuch-Kaufstaffel, 2h/8h/24h-Kaution und Timing-Heatmap.</div>
+  </section>
+</div>
+
+<div class="modal-backdrop" id="scoreModalBackdrop" onclick="closeScoreModal(event)">
+  <div class="modal" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+    <div class="modal-head">
+      <h3 class="font-wow" id="scoreModalTitle">Score-Berechnung</h3>
+      <button type="button" class="modal-close" onclick="closeScoreModal()" aria-label="Schließen">&times;</button>
+    </div>
+    <div class="modal-body" id="scoreModalBody"></div>
+  </div>
+</div>
+
+<script src="./app.js?v=1797095920"></script>
+</body>
+</html>
